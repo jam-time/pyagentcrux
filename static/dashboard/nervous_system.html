@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nervous System -- Silent Failure Audit Map</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0d1117;
+    color: #c9d1d9;
+    font-family: 'JetBrains Mono', 'Consolas', monospace;
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  header {
+    text-align: center;
+    padding: 28px 20px 12px;
+    position: relative;
+    z-index: 10;
+  }
+
+  header h1 {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+    background: linear-gradient(135deg, #7c3aed, #ec4899, #3b82f6);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 6px;
+  }
+
+  header .subtitle {
+    font-size: 11px;
+    color: #6e7681;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .stats-bar {
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+    padding: 10px 20px 6px;
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
+
+  .stats-bar .stat {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .stats-bar .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+
+  .stats-bar .dot.critical { background: #f85149; box-shadow: 0 0 6px #f8514966; }
+  .stats-bar .dot.high { background: #f0883e; box-shadow: 0 0 6px #f0883e66; }
+  .stats-bar .dot.medium { background: #d29922; box-shadow: 0 0 6px #d2992266; }
+  .stats-bar .dot.fixed { background: #10b981; box-shadow: 0 0 6px #10b98166; }
+
+  #canvas-container {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    padding: 0 10px 30px;
+  }
+
+  svg#nervous-system {
+    width: 100%;
+    max-width: 1400px;
+    height: auto;
+  }
+
+  /* ---- Node Styles ---- */
+
+  .node-group { cursor: pointer; }
+
+  .node-box {
+    fill: #161b22;
+    stroke: #30363d;
+    stroke-width: 1.5;
+    rx: 8;
+    ry: 8;
+    transition: fill 0.3s, stroke 0.3s;
+  }
+
+  .node-group:hover .node-box {
+    fill: #1c2333;
+    stroke: #58a6ff;
+  }
+
+  .node-circle {
+    fill: #161b22;
+    stroke: #30363d;
+    stroke-width: 1.5;
+    transition: fill 0.3s, stroke 0.3s;
+  }
+
+  .node-group:hover .node-circle {
+    fill: #1c2333;
+    stroke: #58a6ff;
+  }
+
+  .node-label {
+    fill: #c9d1d9;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+  }
+
+  .node-label-small {
+    fill: #8b949e;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+  }
+
+  .node-external .node-box {
+    stroke: #3b82f6;
+    stroke-dasharray: 4 3;
+  }
+
+  .node-claude .node-box {
+    stroke: #7c3aed;
+    stroke-width: 2;
+    filter: url(#claude-glow);
+    animation: claude-pulse 3s ease-in-out infinite;
+  }
+
+  .node-hook .node-box {
+    stroke: #ec4899;
+    stroke-width: 1;
+    fill: #1a1025;
+  }
+
+  .node-brain .node-circle {
+    stroke: #7c3aed;
+    fill: #130d1f;
+    animation: brain-breathe 4s ease-in-out infinite;
+  }
+
+  .node-brain:nth-child(2n) .node-circle { animation-delay: -0.7s; }
+  .node-brain:nth-child(3n) .node-circle { animation-delay: -1.4s; }
+  .node-brain:nth-child(5n) .node-circle { animation-delay: -2.1s; }
+
+  .node-danger .node-box {
+    stroke: #f85149;
+    stroke-width: 1.5;
+  }
+
+  /* ---- Edge Styles ---- */
+
+  .edge {
+    fill: none;
+    stroke: #21262d;
+    stroke-width: 1.5;
+  }
+
+  .edge-primary {
+    stroke: #30363d;
+    stroke-width: 2;
+  }
+
+  .edge-return {
+    stroke: #30363d;
+    stroke-width: 1.5;
+    stroke-dasharray: 6 4;
+  }
+
+  .edge-brain {
+    stroke: #24203a;
+    stroke-width: 1;
+  }
+
+  /* ---- Animated Flow Particles ---- */
+
+  .flow-particle {
+    r: 2.5;
+    fill: #7c3aed;
+    opacity: 0;
+  }
+
+  .flow-particle-out {
+    fill: #ec4899;
+  }
+
+  .flow-particle-brain {
+    fill: #3b82f6;
+    r: 2;
+  }
+
+  /* ---- Failure Dots ---- */
+
+  .failure-dot {
+    cursor: pointer;
+    transition: transform 0.2s;
+  }
+
+  .failure-dot:hover {
+    transform: scale(1.5);
+  }
+
+  .failure-dot-critical circle {
+    fill: #f85149;
+    filter: url(#glow-red);
+    animation: failure-pulse 2s ease-in-out infinite;
+  }
+
+  .failure-dot-high circle {
+    fill: #f0883e;
+    filter: url(#glow-orange);
+    animation: failure-pulse 2.5s ease-in-out infinite;
+  }
+
+  .failure-dot-fixed circle {
+    fill: #10b981;
+    filter: url(#glow-green);
+  }
+
+  .failure-dot-fixed text {
+    fill: #0d1117;
+    font-size: 7px;
+    font-family: 'JetBrains Mono', monospace;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+  }
+
+  /* ---- Tooltip ---- */
+
+  .tooltip {
+    position: fixed;
+    background: #1c2333;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: #c9d1d9;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 1000;
+    max-width: 380px;
+    line-height: 1.5;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+  }
+
+  .tooltip.visible { opacity: 1; }
+
+  .tooltip .bug-id {
+    font-weight: 600;
+    margin-right: 6px;
+  }
+
+  .tooltip .bug-id.critical { color: #f85149; }
+  .tooltip .bug-id.high { color: #f0883e; }
+  .tooltip .bug-id.fixed { color: #10b981; }
+
+  .tooltip .bug-desc { color: #8b949e; }
+
+  /* ---- Animations ---- */
+
+  @keyframes claude-pulse {
+    0%, 100% { filter: url(#claude-glow); }
+    50% { filter: url(#claude-glow-bright); }
+  }
+
+  @keyframes brain-breathe {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.03); opacity: 0.85; }
+  }
+
+  @keyframes failure-pulse {
+    0%, 100% { opacity: 0.8; }
+    50% { opacity: 1; }
+  }
+
+  /* ---- Legend ---- */
+
+  .legend {
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+    padding: 0 20px 20px;
+    flex-wrap: wrap;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    color: #6e7681;
+  }
+
+  .legend-swatch {
+    width: 12px;
+    height: 3px;
+    border-radius: 2px;
+  }
+
+  /* ---- Responsive ---- */
+  @media (max-width: 900px) {
+    header h1 { font-size: 16px; }
+    .stats-bar { gap: 12px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Nervous System</h1>
+  <div class="subtitle">Silent Failure Audit Map</div>
+</header>
+
+<div class="stats-bar">
+  <div class="stat"><span class="dot critical"></span> 15 Critical</div>
+  <div class="stat"><span class="dot high"></span> 26 High</div>
+  <div class="stat"><span class="dot medium"></span> 22 Medium</div>
+  <div class="stat"><span class="dot fixed"></span> 0 Fixed</div>
+</div>
+
+<div id="canvas-container">
+<svg id="nervous-system" viewBox="0 0 1400 820" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Glow filters -->
+    <filter id="claude-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="claude-glow-bright" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="glow-red" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="3" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glow-orange" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="2.5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glow-green" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+
+    <!-- Arrowhead marker -->
+    <marker id="arrow" viewBox="0 0 10 6" refX="10" refY="3"
+            markerWidth="8" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 3 L 0 6 z" fill="#30363d"/>
+    </marker>
+    <marker id="arrow-return" viewBox="0 0 10 6" refX="10" refY="3"
+            markerWidth="8" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 3 L 0 6 z" fill="#30363d"/>
+    </marker>
+  </defs>
+
+  <!-- ============================================= -->
+  <!-- EDGES - drawn first so nodes render on top    -->
+  <!-- ============================================= -->
+
+  <!-- Operator -> IMAP Watcher -->
+  <path id="edge-operator-imap" class="edge edge-primary" d="M 170,200 C 230,200 240,200 300,200" marker-end="url(#arrow)"/>
+
+  <!-- IMAP -> Daemon -->
+  <path id="edge-imap-daemon" class="edge edge-primary" d="M 440,200 C 500,200 520,200 570,200" marker-end="url(#arrow)"/>
+
+  <!-- Daemon -> Session Injection -->
+  <path id="edge-daemon-inject" class="edge edge-primary" d="M 730,200 C 790,200 800,200 850,200" marker-end="url(#arrow)"/>
+
+  <!-- Session Injection -> Claude Session -->
+  <path id="edge-inject-claude" class="edge edge-primary" d="M 1000,200 C 1040,200 1050,200 1080,200" marker-end="url(#arrow)"/>
+
+  <!-- Claude -> Hook: session_start -->
+  <path id="edge-claude-hook1" class="edge" d="M 1200,155 C 1220,120 1250,100 1290,90" marker-end="url(#arrow)"/>
+
+  <!-- Claude -> Hook: pfc_context -->
+  <path id="edge-claude-hook2" class="edge" d="M 1230,170 C 1260,160 1280,155 1310,150" marker-end="url(#arrow)"/>
+
+  <!-- Claude -> Hook: texting_mode -->
+  <path id="edge-claude-hook3" class="edge" d="M 1230,230 C 1260,240 1280,245 1310,250" marker-end="url(#arrow)"/>
+
+  <!-- Claude -> Outbox -->
+  <path id="edge-claude-outbox" class="edge edge-primary" d="M 1180,260 C 1180,320 1120,370 1060,400" marker-end="url(#arrow)"/>
+
+  <!-- Outbox -> SMS Transport -->
+  <path id="edge-outbox-sms" class="edge edge-primary" d="M 980,420 C 880,440 780,450 700,460" marker-end="url(#arrow)"/>
+
+  <!-- SMS Transport -> Operator (return path) -->
+  <path id="edge-sms-operator" class="edge edge-return" d="M 580,460 C 400,460 250,400 120,280" marker-end="url(#arrow-return)"/>
+
+  <!-- Daemon -> Brain bus (down) -->
+  <path id="edge-daemon-brain" class="edge edge-brain" d="M 650,240 C 650,310 650,350 650,390" marker-end="url(#arrow)"/>
+
+  <!-- Thalamus -> PFC context hook -->
+  <path id="edge-thalamus-pfc" class="edge edge-brain" d="M 720,570 C 900,530 1100,350 1310,170" marker-end="url(#arrow)"/>
+
+  <!-- Brain region connections to thalamus -->
+  <path id="edge-amygdala-thalamus" class="edge edge-brain" d="M 370,570 C 430,570 500,570 560,570"/>
+  <path id="edge-sensory-thalamus" class="edge edge-brain" d="M 370,650 C 430,630 500,600 560,580"/>
+  <path id="edge-hippo-thalamus" class="edge edge-brain" d="M 530,680 C 560,650 580,620 610,590"/>
+  <path id="edge-social-thalamus" class="edge edge-brain" d="M 780,680 C 750,650 730,620 710,590"/>
+  <path id="edge-temporal-thalamus" class="edge edge-brain" d="M 940,650 C 880,630 810,600 750,580"/>
+  <path id="edge-meta-thalamus" class="edge edge-brain" d="M 940,570 C 880,570 810,570 750,570"/>
+
+  <!-- Message Bus ring (decorative arc) -->
+  <path id="edge-bus-ring" class="edge edge-brain" d="M 350,580 C 350,750 960,750 960,580" fill="none" stroke-dasharray="3 5" opacity="0.3"/>
+
+  <!-- ============================================= -->
+  <!-- NODES                                         -->
+  <!-- ============================================= -->
+
+  <!-- Operator's Phone -->
+  <g class="node-group node-external" transform="translate(60, 170)">
+    <rect class="node-box" x="0" y="0" width="110" height="60"/>
+    <text class="node-label" x="55" y="24">Operator</text>
+    <text class="node-label" x="55" y="40">Phone</text>
+    <text class="node-label-small" x="55" y="54" fill="#3b82f6">external</text>
+  </g>
+
+  <!-- IMAP Watcher -->
+  <g class="node-group" transform="translate(300, 170)">
+    <rect class="node-box" x="0" y="0" width="140" height="60"/>
+    <text class="node-label" x="70" y="24">IMAP</text>
+    <text class="node-label" x="70" y="40">Watcher</text>
+    <text class="node-label-small" x="70" y="54" fill="#6e7681">imap.py</text>
+  </g>
+
+  <!-- Pulse Daemon -->
+  <g class="node-group" transform="translate(570, 160)">
+    <rect class="node-box" x="0" y="0" width="160" height="80"/>
+    <text class="node-label" x="80" y="28" font-size="13px" font-weight="600">Pulse</text>
+    <text class="node-label" x="80" y="46" font-size="13px" font-weight="600">Daemon</text>
+    <text class="node-label-small" x="80" y="64" fill="#6e7681">daemon.py / center hub</text>
+  </g>
+
+  <!-- Session Injection -->
+  <g class="node-group" transform="translate(850, 175)">
+    <rect class="node-box" x="0" y="0" width="150" height="50"/>
+    <text class="node-label" x="75" y="20">Session</text>
+    <text class="node-label" x="75" y="36">Injection</text>
+    <text class="node-label-small" x="75" y="48" fill="#6e7681">session.py</text>
+  </g>
+
+  <!-- Claude Session -->
+  <g class="node-group node-claude" transform="translate(1080, 155)">
+    <rect class="node-box" x="0" y="0" width="200" height="105"/>
+    <text class="node-label" x="100" y="30" font-size="15px" font-weight="700" fill="#c4b5fd">Claude</text>
+    <text class="node-label" x="100" y="50" font-size="15px" font-weight="700" fill="#c4b5fd">Session</text>
+    <text class="node-label-small" x="100" y="72" fill="#7c3aed">Agent's mind</text>
+    <text class="node-label-small" x="100" y="86" fill="#6e7681">hooks inject context</text>
+  </g>
+
+  <!-- Hook: session_start -->
+  <g class="node-group node-hook" transform="translate(1290, 65)">
+    <rect class="node-box" x="0" y="0" width="100" height="36" rx="4" ry="4"/>
+    <text class="node-label-small" x="50" y="14" fill="#ec4899">session</text>
+    <text class="node-label-small" x="50" y="26" fill="#ec4899">_start</text>
+  </g>
+
+  <!-- Hook: pfc_context -->
+  <g class="node-group node-hook" transform="translate(1310, 128)">
+    <rect class="node-box" x="0" y="0" width="80" height="36" rx="4" ry="4"/>
+    <text class="node-label-small" x="40" y="14" fill="#ec4899">pfc</text>
+    <text class="node-label-small" x="40" y="26" fill="#ec4899">_context</text>
+  </g>
+
+  <!-- Hook: texting_mode -->
+  <g class="node-group node-hook" transform="translate(1310, 233)">
+    <rect class="node-box" x="0" y="0" width="80" height="36" rx="4" ry="4"/>
+    <text class="node-label-small" x="40" y="14" fill="#ec4899">texting</text>
+    <text class="node-label-small" x="40" y="26" fill="#ec4899">_mode</text>
+  </g>
+
+  <!-- Outbox -->
+  <g class="node-group" transform="translate(980, 390)">
+    <rect class="node-box" x="0" y="0" width="110" height="50"/>
+    <text class="node-label" x="55" y="20">Outbox</text>
+    <text class="node-label-small" x="55" y="36" fill="#6e7681">outbox.jsonl</text>
+  </g>
+
+  <!-- SMS Transport -->
+  <g class="node-group node-danger" transform="translate(570, 435)">
+    <rect class="node-box" x="0" y="0" width="130" height="50"/>
+    <text class="node-label" x="65" y="20">SMS</text>
+    <text class="node-label" x="65" y="36">Transport</text>
+    <text class="node-label-small" x="65" y="48" fill="#f85149">sendsms</text>
+  </g>
+
+  <!-- Thalamus (central brain hub) -->
+  <g class="node-group node-brain" transform="translate(650, 555)">
+    <circle class="node-circle" cx="0" cy="0" r="35"/>
+    <text class="node-label" x="0" y="-4" font-size="10px" fill="#c4b5fd">Thalamus</text>
+    <text class="node-label-small" x="0" y="10" fill="#7c3aed">hub</text>
+  </g>
+
+  <!-- Message Bus label -->
+  <text x="650" y="730" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9px" fill="#3d3856" letter-spacing="3px">MESSAGE BUS</text>
+
+  <!-- Brain: Amygdala -->
+  <g class="node-group node-brain" transform="translate(330, 570)">
+    <circle class="node-circle" cx="0" cy="0" r="30" style="animation-delay: -0.5s"/>
+    <text class="node-label" x="0" y="-4" font-size="9px" fill="#c4b5fd">amygdala</text>
+    <text class="node-label-small" x="0" y="8" fill="#6e7681">6D mood</text>
+  </g>
+
+  <!-- Brain: Sensory -->
+  <g class="node-group node-brain" transform="translate(330, 660)">
+    <circle class="node-circle" cx="0" cy="0" r="30" style="animation-delay: -1.2s"/>
+    <text class="node-label" x="0" y="-4" font-size="9px" fill="#c4b5fd">sensory</text>
+    <text class="node-label-small" x="0" y="8" fill="#6e7681">environ</text>
+  </g>
+
+  <!-- Brain: Hippocampus -->
+  <g class="node-group node-brain" transform="translate(500, 690)">
+    <circle class="node-circle" cx="0" cy="0" r="30" style="animation-delay: -1.8s"/>
+    <text class="node-label" x="0" y="-4" font-size="9px" fill="#c4b5fd">hippo-</text>
+    <text class="node-label" x="0" y="8" font-size="9px" fill="#c4b5fd">campus</text>
+  </g>
+
+  <!-- Brain: Social Cortex -->
+  <g class="node-group node-brain" transform="translate(800, 690)">
+    <circle class="node-circle" cx="0" cy="0" r="30" style="animation-delay: -2.4s"/>
+    <text class="node-label" x="0" y="-4" font-size="9px" fill="#c4b5fd">social</text>
+    <text class="node-label-small" x="0" y="8" fill="#6e7681">cortex</text>
+  </g>
+
+  <!-- Brain: Temporal Cortex -->
+  <g class="node-group node-brain" transform="translate(960, 660)">
+    <circle class="node-circle" cx="0" cy="0" r="30" style="animation-delay: -3.0s"/>
+    <text class="node-label" x="0" y="-4" font-size="9px" fill="#c4b5fd">temporal</text>
+    <text class="node-label-small" x="0" y="8" fill="#6e7681">cortex</text>
+  </g>
+
+  <!-- Brain: Metacognition -->
+  <g class="node-group node-brain" transform="translate(960, 570)">
+    <circle class="node-circle" cx="0" cy="0" r="30" style="animation-delay: -3.6s"/>
+    <text class="node-label" x="0" y="-4" font-size="9px" fill="#c4b5fd">meta-</text>
+    <text class="node-label" x="0" y="8" font-size="9px" fill="#c4b5fd">cognition</text>
+  </g>
+
+  <!-- ============================================= -->
+  <!-- FAILURE DOTS                                  -->
+  <!-- ============================================= -->
+
+  <!-- Failures are placed along edges at approximate positions -->
+
+  <!-- S2/S3: IMAP -> Daemon edge: SMS permanently lost (CRITICAL) -->
+  <g class="failure-dot failure-dot-critical" data-bug="S2/S3" data-severity="critical"
+     data-desc="Message-ID added to seen set BEFORE delivery. If fetch fails, SMS is permanently lost. No retry, no dead-letter.">
+    <circle cx="375" cy="190" r="5"/>
+  </g>
+
+  <!-- S1: IMAP seen_ids set.pop() (HIGH) -->
+  <g class="failure-dot failure-dot-high" data-bug="S1" data-severity="high"
+     data-desc="set.pop() evicts arbitrary ID, not oldest. Recently-seen ID can be evicted causing duplicate SMS delivery.">
+    <circle cx="410" cy="210" r="4.5"/>
+  </g>
+
+  <!-- S5: IMAP on_message callback failure (HIGH) -->
+  <g class="failure-dot failure-dot-high" data-bug="S5" data-severity="high"
+     data-desc="on_message callback exception caught but message not retried and already in seen_ids. Incoming SMS lost.">
+    <circle cx="460" cy="195" r="4.5"/>
+  </g>
+
+  <!-- S7: IMAP malformed Date header (HIGH) -->
+  <g class="failure-dot failure-dot-high" data-bug="S7" data-severity="high"
+     data-desc="Uncaught ValueError on malformed Date header bubbles up and triggers S2 path. Malformed header permanently loses SMS.">
+    <circle cx="350" cy="210" r="4.5"/>
+  </g>
+
+  <!-- C4: Daemon boot prompt injection failure (CRITICAL) -->
+  <g class="failure-dot failure-dot-critical" data-bug="Daemon C2" data-severity="critical"
+     data-desc="Boot prompt injection failure: session is alive but empty. Agent is alive but braindead.">
+    <circle cx="780" cy="190" r="5"/>
+  </g>
+
+  <!-- C1: Daemon outbox consumed without delivery (CRITICAL) -->
+  <g class="failure-dot failure-dot-critical" data-bug="Daemon C1" data-severity="critical"
+     data-desc="When transport=None, outbox messages consumed but never sent. Operator never gets agent's texts.">
+    <circle cx="1060" cy="405" r="5"/>
+  </g>
+
+  <!-- C3: Daemon FreeConsole not reattached (CRITICAL) -->
+  <g class="failure-dot failure-dot-critical" data-bug="Daemon C3" data-severity="critical"
+     data-desc="FreeConsole() never followed by reattach. Daemon's own logging may die after first injection.">
+    <circle cx="680" cy="180" r="5"/>
+  </g>
+
+  <!-- C4: IMAP set.pop arbitrary element (CRITICAL) -->
+  <g class="failure-dot failure-dot-critical" data-bug="Daemon C4" data-severity="critical"
+     data-desc="set.pop() removes arbitrary element, not oldest. Duplicate SMS messages injected into session.">
+    <circle cx="500" cy="190" r="5"/>
+  </g>
+
+  <!-- Hooks C1: Top-level except swallows all (CRITICAL) -->
+  <g class="failure-dot failure-dot-critical" data-bug="Hooks C1" data-severity="critical"
+     data-desc="Top-level except swallows ALL failures in pfc_context_inject.py (exit 0). Any bug in this hook is permanently invisible.">
+    <circle cx="1350" cy="155" r="5"/>
+  </g>
+
+  <!-- Hooks C2: Corrupted amygdala JSON (CRITICAL) -->
+  <g class="failure-dot failure-dot-critical" data-bug="Hooks C2" data-severity="critical"
+     data-desc="Corrupted amygdala JSON produces empty string, no log. Agent loses emotional awareness silently.">
+    <circle cx="1340" cy="140" r="5"/>
+  </g>
+
+  <!-- Hooks C5: Missing identity context file (CRITICAL) -->
+  <g class="failure-dot failure-dot-critical" data-bug="Hooks C5" data-severity="critical"
+     data-desc="Missing identity context file produces empty string with no warning. TOTAL IDENTITY LOSS -- agent responds as generic model.">
+    <circle cx="1320" cy="80" r="5"/>
+  </g>
+
+  <!-- Hooks C4: session_start amygdala parse error suppressed (CRITICAL) -->
+  <g class="failure-dot failure-dot-critical" data-bug="Hooks C4" data-severity="critical"
+     data-desc="contextlib.suppress eats amygdala parse errors. Session starts without emotional state.">
+    <circle cx="1300" cy="95" r="5"/>
+  </g>
+
+  <!-- Hooks C6: Ollama failure drops PFC enrichment (CRITICAL) -->
+  <g class="failure-dot failure-dot-critical" data-bug="Hooks C6" data-severity="critical"
+     data-desc="Ollama failure silently drops PFC enrichment. No enrichment on any message while Ollama is down.">
+    <circle cx="1350" cy="245" r="5"/>
+  </g>
+
+  <!-- Hooks C7: KB search failures silent (CRITICAL) -->
+  <g class="failure-dot failure-dot-critical" data-bug="Hooks C7" data-severity="critical"
+     data-desc="KB search failures (HTTP + subprocess) are silent. Agent loses ALL memory retrieval.">
+    <circle cx="1350" cy="260" r="5"/>
+  </g>
+
+  <!-- S8: Outbox re-send on partial failure (HIGH) -->
+  <g class="failure-dot failure-dot-high" data-bug="S8" data-severity="high"
+     data-desc="Outer except in _process_outbox: if error after partial send but before offset update, all messages re-sent on next poll.">
+    <circle cx="1020" cy="420" r="4.5"/>
+  </g>
+
+  <!-- S11: SMS session file write failure (HIGH) -->
+  <g class="failure-dot failure-dot-high" data-bug="S11" data-severity="high"
+     data-desc="Session file write failure caught with pass. SMS replies silently misdirected to console. Operator gets no reply.">
+    <circle cx="1340" cy="235" r="4.5"/>
+  </g>
+
+  <!-- S14: stdin read failure (HIGH) -->
+  <g class="failure-dot failure-dot-high" data-bug="S14" data-severity="high"
+     data-desc="stdin read catches bare Exception, returns empty. Can't detect [SMS] tags, falls through to console mode.">
+    <circle cx="1330" cy="255" r="4.5"/>
+  </g>
+
+  <!-- Daemon H1: GetLastInputInfo failure (HIGH) -->
+  <g class="failure-dot failure-dot-high" data-bug="Daemon H1" data-severity="high"
+     data-desc="GetLastInputInfo failure silently returns idle. Daemon initiates free time while operator is actively using the computer.">
+    <circle cx="620" cy="175" r="4.5"/>
+  </g>
+
+  <!-- Daemon H3: heartbeat non-atomic write (HIGH) -->
+  <g class="failure-dot failure-dot-high" data-bug="Daemon H3" data-severity="high"
+     data-desc="heartbeat_state.json written non-atomically. Corruption on crash resets outbox offset, causing re-send of all outbox messages.">
+    <circle cx="700" cy="230" r="4.5"/>
+  </g>
+
+  <!-- D01: Django ConsoleState silent failure (CRITICAL) -->
+  <g class="failure-dot failure-dot-critical" data-bug="D01" data-severity="critical"
+     data-desc="Django _check_console_active: except Exception: return None with zero logging. Database could be down and nobody would know.">
+    <circle cx="350" cy="645" r="5"/>
+  </g>
+
+  <!-- D02: Django PulseStatus silent failure (CRITICAL) -->
+  <g class="failure-dot failure-dot-critical" data-bug="D02" data-severity="critical"
+     data-desc="Django _check_pulse: except Exception: return None with zero logging. Pulse status silently vanishes if DB is down.">
+    <circle cx="310" cy="660" r="5"/>
+  </g>
+
+  <!-- F01: Hubitat auth failure invisible (HIGH) -->
+  <g class="failure-dot failure-dot-high" data-bug="F01" data-severity="high"
+     data-desc="Hubitat poll catches bare except, returns [] with only logger.debug. Auth failure invisible at production log levels.">
+    <circle cx="310" cy="575" r="4.5"/>
+  </g>
+
+  <!-- F03: Inbox file locked -> duplicates (HIGH) -->
+  <g class="failure-dot failure-dot-high" data-bug="F03" data-severity="high"
+     data-desc="If inbox file is locked, OSError sets line count to 0. ALL inbox messages re-processed as new (duplicate SMS escalations).">
+    <circle cx="350" cy="580" r="4.5"/>
+  </g>
+
+  <!-- F08: KB search at debug level (HIGH) -->
+  <g class="failure-dot failure-dot-high" data-bug="F08" data-severity="high"
+     data-desc="KB search failures logged at debug only. KB server down is invisible -- memory integration silently stops.">
+    <circle cx="480" cy="700" r="4.5"/>
+  </g>
+
+  <!-- D05: temporal_cortex DB error (HIGH) -->
+  <g class="failure-dot failure-dot-high" data-bug="D05" data-severity="high"
+     data-desc="temporal_cortex _hours_since_last_session: bare except Exception: return None. DB errors silently produce None, no logging.">
+    <circle cx="940" cy="650" r="4.5"/>
+  </g>
+
+  <!-- D07: social_cortex DB error (HIGH) -->
+  <g class="failure-dot failure-dot-high" data-bug="D07" data-severity="high"
+     data-desc="social_cortex _hours_since_last_session: bare except Exception: return None. Three regions all silently swallow DB errors.">
+    <circle cx="820" cy="700" r="4.5"/>
+  </g>
+
+  <!-- SMS Transport -> Operator: no receipt confirmation (HIGH) -->
+  <g class="failure-dot failure-dot-high" data-bug="Theme 4" data-severity="high"
+     data-desc="No end-to-end SMS receipt confirmation. Agent has no way to know if operator actually received the text.">
+    <circle cx="380" cy="430" r="4.5"/>
+  </g>
+
+  <!-- ============================================= -->
+  <!-- FLOW PARTICLES (animated along paths)         -->
+  <!-- ============================================= -->
+
+  <!-- Inbound flow: Operator -> IMAP -> Daemon -> Inject -> Claude -->
+  <circle class="flow-particle" id="fp-in-1"><animateMotion dur="6s" repeatCount="indefinite" begin="0s">
+    <mpath href="#edge-operator-imap"/></animateMotion>
+    <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.8;1" dur="6s" repeatCount="indefinite" begin="0s"/>
+  </circle>
+  <circle class="flow-particle" id="fp-in-2"><animateMotion dur="5s" repeatCount="indefinite" begin="0.5s">
+    <mpath href="#edge-imap-daemon"/></animateMotion>
+    <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.8;1" dur="5s" repeatCount="indefinite" begin="0.5s"/>
+  </circle>
+  <circle class="flow-particle" id="fp-in-3"><animateMotion dur="4s" repeatCount="indefinite" begin="1s">
+    <mpath href="#edge-daemon-inject"/></animateMotion>
+    <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.8;1" dur="4s" repeatCount="indefinite" begin="1s"/>
+  </circle>
+  <circle class="flow-particle" id="fp-in-4"><animateMotion dur="3s" repeatCount="indefinite" begin="1.5s">
+    <mpath href="#edge-inject-claude"/></animateMotion>
+    <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.8;1" dur="3s" repeatCount="indefinite" begin="1.5s"/>
+  </circle>
+
+  <!-- Outbound flow: Claude -> Outbox -> SMS -> Operator -->
+  <circle class="flow-particle flow-particle-out" id="fp-out-1"><animateMotion dur="5s" repeatCount="indefinite" begin="3s">
+    <mpath href="#edge-claude-outbox"/></animateMotion>
+    <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.8;1" dur="5s" repeatCount="indefinite" begin="3s"/>
+  </circle>
+  <circle class="flow-particle flow-particle-out" id="fp-out-2"><animateMotion dur="5s" repeatCount="indefinite" begin="4s">
+    <mpath href="#edge-outbox-sms"/></animateMotion>
+    <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.8;1" dur="5s" repeatCount="indefinite" begin="4s"/>
+  </circle>
+  <circle class="flow-particle flow-particle-out" id="fp-out-3"><animateMotion dur="7s" repeatCount="indefinite" begin="5s">
+    <mpath href="#edge-sms-operator"/></animateMotion>
+    <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.8;1" dur="7s" repeatCount="indefinite" begin="5s"/>
+  </circle>
+
+  <!-- Hook flow particles -->
+  <circle class="flow-particle" r="2"><animateMotion dur="3s" repeatCount="indefinite" begin="0s">
+    <mpath href="#edge-claude-hook1"/></animateMotion>
+    <animate attributeName="opacity" values="0;0.8;0.8;0" keyTimes="0;0.2;0.7;1" dur="3s" repeatCount="indefinite" begin="0s"/>
+  </circle>
+  <circle class="flow-particle" r="2"><animateMotion dur="3.5s" repeatCount="indefinite" begin="1s">
+    <mpath href="#edge-claude-hook2"/></animateMotion>
+    <animate attributeName="opacity" values="0;0.8;0.8;0" keyTimes="0;0.2;0.7;1" dur="3.5s" repeatCount="indefinite" begin="1s"/>
+  </circle>
+  <circle class="flow-particle" r="2"><animateMotion dur="3.2s" repeatCount="indefinite" begin="2s">
+    <mpath href="#edge-claude-hook3"/></animateMotion>
+    <animate attributeName="opacity" values="0;0.8;0.8;0" keyTimes="0;0.2;0.7;1" dur="3.2s" repeatCount="indefinite" begin="2s"/>
+  </circle>
+
+  <!-- Brain flow particles -->
+  <circle class="flow-particle flow-particle-brain" r="2"><animateMotion dur="4s" repeatCount="indefinite" begin="0s">
+    <mpath href="#edge-daemon-brain"/></animateMotion>
+    <animate attributeName="opacity" values="0;0.7;0.7;0" keyTimes="0;0.15;0.85;1" dur="4s" repeatCount="indefinite"/>
+  </circle>
+  <circle class="flow-particle flow-particle-brain" r="2"><animateMotion dur="5s" repeatCount="indefinite" begin="0.5s">
+    <mpath href="#edge-amygdala-thalamus"/></animateMotion>
+    <animate attributeName="opacity" values="0;0.6;0.6;0" keyTimes="0;0.2;0.8;1" dur="5s" repeatCount="indefinite" begin="0.5s"/>
+  </circle>
+  <circle class="flow-particle flow-particle-brain" r="2"><animateMotion dur="6s" repeatCount="indefinite" begin="1s">
+    <mpath href="#edge-sensory-thalamus"/></animateMotion>
+    <animate attributeName="opacity" values="0;0.6;0.6;0" keyTimes="0;0.2;0.8;1" dur="6s" repeatCount="indefinite" begin="1s"/>
+  </circle>
+  <circle class="flow-particle flow-particle-brain" r="2"><animateMotion dur="5.5s" repeatCount="indefinite" begin="1.5s">
+    <mpath href="#edge-hippo-thalamus"/></animateMotion>
+    <animate attributeName="opacity" values="0;0.6;0.6;0" keyTimes="0;0.2;0.8;1" dur="5.5s" repeatCount="indefinite" begin="1.5s"/>
+  </circle>
+  <circle class="flow-particle flow-particle-brain" r="2"><animateMotion dur="5.2s" repeatCount="indefinite" begin="2s">
+    <mpath href="#edge-social-thalamus"/></animateMotion>
+    <animate attributeName="opacity" values="0;0.6;0.6;0" keyTimes="0;0.2;0.8;1" dur="5.2s" repeatCount="indefinite" begin="2s"/>
+  </circle>
+  <circle class="flow-particle flow-particle-brain" r="2"><animateMotion dur="6.5s" repeatCount="indefinite" begin="2.5s">
+    <mpath href="#edge-temporal-thalamus"/></animateMotion>
+    <animate attributeName="opacity" values="0;0.6;0.6;0" keyTimes="0;0.2;0.8;1" dur="6.5s" repeatCount="indefinite" begin="2.5s"/>
+  </circle>
+  <circle class="flow-particle flow-particle-brain" r="2"><animateMotion dur="5.8s" repeatCount="indefinite" begin="3s">
+    <mpath href="#edge-meta-thalamus"/></animateMotion>
+    <animate attributeName="opacity" values="0;0.6;0.6;0" keyTimes="0;0.2;0.8;1" dur="5.8s" repeatCount="indefinite" begin="3s"/>
+  </circle>
+  <circle class="flow-particle flow-particle-brain" r="2"><animateMotion dur="8s" repeatCount="indefinite" begin="0s">
+    <mpath href="#edge-thalamus-pfc"/></animateMotion>
+    <animate attributeName="opacity" values="0;0.7;0.7;0" keyTimes="0;0.1;0.85;1" dur="8s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- ============================================= -->
+  <!-- LABELS on edges                               -->
+  <!-- ============================================= -->
+  <text x="220" y="188" font-family="JetBrains Mono, monospace" font-size="8px" fill="#3d3856">SMS via IMAP</text>
+  <text x="480" y="188" font-family="JetBrains Mono, monospace" font-size="8px" fill="#3d3856">new msg</text>
+  <text x="780" y="188" font-family="JetBrains Mono, monospace" font-size="8px" fill="#3d3856">inject</text>
+  <text x="1100" y="340" font-family="JetBrains Mono, monospace" font-size="8px" fill="#3d3856" transform="rotate(50,1100,340)">reply</text>
+  <text x="840" y="438" font-family="JetBrains Mono, monospace" font-size="8px" fill="#3d3856">send</text>
+  <text x="340" y="380" font-family="JetBrains Mono, monospace" font-size="8px" fill="#3d3856">delivered</text>
+  <text x="640" y="360" font-family="JetBrains Mono, monospace" font-size="8px" fill="#3d3856" transform="rotate(90,640,360)">bus</text>
+  <text x="980" y="500" font-family="JetBrains Mono, monospace" font-size="8px" fill="#3d3856" transform="rotate(-20,980,500)">thalamus -> pfc</text>
+
+  <!-- Section Labels -->
+  <text x="80" y="130" font-family="JetBrains Mono, monospace" font-size="10px" fill="#21262d" letter-spacing="3px">INBOUND</text>
+  <text x="1080" y="310" font-family="JetBrains Mono, monospace" font-size="10px" fill="#21262d" letter-spacing="3px">OUTBOUND</text>
+  <text x="560" y="520" font-family="JetBrains Mono, monospace" font-size="10px" fill="#21262d" letter-spacing="3px">BRAIN REGIONS</text>
+  <text x="1260" y="55" font-family="JetBrains Mono, monospace" font-size="10px" fill="#21262d" letter-spacing="3px">HOOKS</text>
+</svg>
+</div>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-swatch" style="background:#7c3aed"></div> Inbound flow</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#ec4899"></div> Outbound flow</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#3b82f6"></div> Brain signals</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#30363d;border:1px dashed #6e7681"></div> Return path</div>
+  <div class="legend-item"><span class="dot critical" style="width:8px;height:8px;border-radius:50%;display:inline-block"></span> Critical bug</div>
+  <div class="legend-item"><span class="dot high" style="width:8px;height:8px;border-radius:50%;display:inline-block"></span> High severity</div>
+  <div class="legend-item"><span style="width:8px;height:8px;border-radius:50%;display:inline-block;background:#10b981;box-shadow:0 0 6px #10b98166"></span> Fixed</div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+(function() {
+  const tooltip = document.getElementById('tooltip');
+
+  // Attach hover handlers to all failure dots
+  document.querySelectorAll('.failure-dot').forEach(dot => {
+    const bugId = dot.dataset.bug;
+    const severity = dot.dataset.severity;
+    const desc = dot.dataset.desc;
+
+    dot.addEventListener('mouseenter', (e) => {
+      tooltip.innerHTML = `<span class="bug-id ${severity}">${bugId}</span><span class="bug-desc">${desc}</span>`;
+      tooltip.classList.add('visible');
+      positionTooltip(e);
+    });
+
+    dot.addEventListener('mousemove', positionTooltip);
+
+    dot.addEventListener('mouseleave', () => {
+      tooltip.classList.remove('visible');
+    });
+  });
+
+  function positionTooltip(e) {
+    const pad = 14;
+    let x = e.clientX + pad;
+    let y = e.clientY + pad;
+
+    // Keep tooltip on screen
+    const rect = tooltip.getBoundingClientRect();
+    if (x + rect.width > window.innerWidth - 10) {
+      x = e.clientX - rect.width - pad;
+    }
+    if (y + rect.height > window.innerHeight - 10) {
+      y = e.clientY - rect.height - pad;
+    }
+
+    tooltip.style.left = x + 'px';
+    tooltip.style.top = y + 'px';
+  }
+
+  // Add subtle hover effect to nodes
+  document.querySelectorAll('.node-group').forEach(node => {
+    node.addEventListener('mouseenter', () => {
+      node.style.filter = 'brightness(1.2)';
+    });
+    node.addEventListener('mouseleave', () => {
+      node.style.filter = '';
+    });
+  });
+
+  // Ambient background animation: faint grid
+  const svg = document.getElementById('nervous-system');
+  const grid = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  grid.setAttribute('opacity', '0.03');
+  for (let x = 0; x < 1400; x += 40) {
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', x); line.setAttribute('y1', 0);
+    line.setAttribute('x2', x); line.setAttribute('y2', 820);
+    line.setAttribute('stroke', '#c9d1d9'); line.setAttribute('stroke-width', '0.5');
+    grid.appendChild(line);
+  }
+  for (let y = 0; y < 820; y += 40) {
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', 0); line.setAttribute('y1', y);
+    line.setAttribute('x2', 1400); line.setAttribute('y2', y);
+    line.setAttribute('stroke', '#c9d1d9'); line.setAttribute('stroke-width', '0.5');
+    grid.appendChild(line);
+  }
+  svg.insertBefore(grid, svg.firstChild);
+})();
+</script>
+</body>
+</html>

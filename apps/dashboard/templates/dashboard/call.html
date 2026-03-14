@@ -1,0 +1,872 @@
+{% extends "dashboard/base.html" %}
+
+{% block title %}Voice - pyagentcrux{% endblock %}
+
+{% block nav_call %}nav-link--active{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* ===== Voice Chat Layout ===== */
+    .voice-page {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        min-height: calc(100dvh - 52px);
+        padding: var(--spacing-lg) var(--spacing-md);
+        gap: var(--spacing-lg);
+    }
+
+    /* ===== Glass Card ===== */
+    .voice-card {
+        width: 100%;
+        max-width: 640px;
+        background: var(--bg-card);
+        backdrop-filter: blur(20px) saturate(1.2);
+        -webkit-backdrop-filter: blur(20px) saturate(1.2);
+        border: 1px solid var(--border-glass);
+        border-radius: var(--radius-lg);
+        padding: var(--spacing-xl);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--spacing-lg);
+    }
+
+    /* ===== Status Indicator ===== */
+    .voice-status {
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+        transition: color 0.3s;
+    }
+
+    .voice-status[data-state="listening"] { color: var(--cyan); }
+    .voice-status[data-state="processing"] { color: var(--amber); }
+    .voice-status[data-state="speaking"] { color: var(--magenta); }
+    .voice-status[data-state="error"] { color: var(--red); }
+
+    /* ===== Visualizer Bars ===== */
+    .voice-visualizer {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        height: 48px;
+    }
+
+    .voice-visualizer__bar {
+        width: 3px;
+        height: 8px;
+        border-radius: 2px;
+        background: var(--text-dim);
+        transition: background 0.3s;
+    }
+
+    /* Listening — cyan bars bounce */
+    [data-state="listening"] ~ .voice-visualizer .voice-visualizer__bar {
+        background: var(--cyan);
+        animation: bar-bounce 0.6s ease-in-out infinite alternate;
+    }
+
+    /* Speaking — magenta bars bounce */
+    [data-state="speaking"] ~ .voice-visualizer .voice-visualizer__bar {
+        background: var(--magenta);
+        animation: bar-bounce 0.5s ease-in-out infinite alternate;
+    }
+
+    .voice-visualizer__bar:nth-child(1) { animation-delay: 0s; }
+    .voice-visualizer__bar:nth-child(2) { animation-delay: 0.08s; }
+    .voice-visualizer__bar:nth-child(3) { animation-delay: 0.16s; }
+    .voice-visualizer__bar:nth-child(4) { animation-delay: 0.24s; }
+    .voice-visualizer__bar:nth-child(5) { animation-delay: 0.32s; }
+    .voice-visualizer__bar:nth-child(6) { animation-delay: 0.24s; }
+    .voice-visualizer__bar:nth-child(7) { animation-delay: 0.16s; }
+    .voice-visualizer__bar:nth-child(8) { animation-delay: 0.08s; }
+    .voice-visualizer__bar:nth-child(9) { animation-delay: 0s; }
+
+    @keyframes bar-bounce {
+        0% { height: 8px; }
+        100% { height: 40px; }
+    }
+
+    /* Processing — amber pulse */
+    [data-state="processing"] ~ .voice-visualizer .voice-visualizer__bar {
+        background: var(--amber);
+        animation: bar-pulse 1.2s ease-in-out infinite;
+    }
+
+    @keyframes bar-pulse {
+        0%, 100% { height: 8px; opacity: 0.4; }
+        50% { height: 20px; opacity: 1; }
+    }
+
+    /* ===== Mic Button ===== */
+    .mic-btn-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .mic-btn {
+        width: 88px;
+        height: 88px;
+        border-radius: 50%;
+        border: 2px solid var(--border-glass);
+        background: rgba(255, 255, 255, 0.03);
+        color: var(--text-secondary);
+        font-size: 2rem;
+        cursor: pointer;
+        position: relative;
+        z-index: 2;
+        transition: color 0.3s, border-color 0.3s, background 0.3s, box-shadow 0.3s;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .mic-btn:hover {
+        border-color: var(--cyan-dim);
+        color: var(--cyan);
+        background: var(--cyan-glow);
+    }
+
+    .mic-btn:focus-visible {
+        outline: 2px solid var(--cyan);
+        outline-offset: 4px;
+    }
+
+    /* Mic icon SVG */
+    .mic-icon {
+        width: 28px;
+        height: 28px;
+        fill: currentColor;
+    }
+
+    /* Show/hide mic vs stop icon based on state */
+    .mic-icon--stop { display: none; }
+
+    [data-state="listening"] ~ .voice-controls .mic-icon--mic { display: none; }
+    [data-state="listening"] ~ .voice-controls .mic-icon--stop { display: block; }
+
+    /* Pulse ring behind mic when listening */
+    .mic-ring {
+        position: absolute;
+        inset: -6px;
+        border-radius: 50%;
+        border: 2px solid var(--cyan);
+        opacity: 0;
+        z-index: 1;
+    }
+
+    [data-state="listening"] ~ .voice-controls .mic-ring {
+        animation: mic-pulse 1.5s ease-out infinite;
+    }
+
+    [data-state="listening"] ~ .voice-controls .mic-btn {
+        border-color: var(--cyan);
+        color: var(--cyan);
+        box-shadow: 0 0 24px var(--cyan-dim);
+    }
+
+    [data-state="processing"] ~ .voice-controls .mic-btn {
+        border-color: var(--amber-dim);
+        color: var(--amber);
+    }
+
+    [data-state="speaking"] ~ .voice-controls .mic-btn {
+        border-color: var(--magenta-dim);
+        color: var(--magenta);
+        box-shadow: 0 0 20px var(--magenta-dim);
+    }
+
+    [data-state="speaking"] ~ .voice-controls .mic-ring {
+        border-color: var(--magenta);
+        animation: mic-pulse 2s ease-out infinite;
+    }
+
+    @keyframes mic-pulse {
+        0% { transform: scale(1); opacity: 0.6; }
+        100% { transform: scale(1.6); opacity: 0; }
+    }
+
+    /* ===== Transcript / Response ===== */
+    .voice-transcript {
+        width: 100%;
+        text-align: center;
+        min-height: 2rem;
+    }
+
+    .voice-transcript__label {
+        font-size: 0.6rem;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--text-dim);
+        margin-block-end: var(--spacing-xs);
+    }
+
+    .voice-transcript__text {
+        font-size: 0.95rem;
+        color: var(--text-primary);
+        line-height: 1.5;
+        font-style: italic;
+    }
+
+    .voice-transcript__text--interim {
+        color: var(--text-secondary);
+    }
+
+    .voice-response__text {
+        font-size: 0.95rem;
+        color: var(--text-primary);
+        line-height: 1.6;
+    }
+
+    /* ===== Conversation History ===== */
+    .voice-history {
+        width: 100%;
+        max-width: 640px;
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-sm);
+    }
+
+    .voice-history__title {
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--text-dim);
+        padding-inline-start: var(--spacing-sm);
+    }
+
+    .voice-history__scroll {
+        max-height: 320px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-sm);
+        padding: var(--spacing-xs);
+        scrollbar-width: thin;
+        scrollbar-color: var(--border-glass) transparent;
+    }
+
+    .voice-history__item {
+        background: var(--bg-card);
+        border: 1px solid var(--border-glass);
+        border-radius: var(--radius-md);
+        padding: var(--spacing-md);
+        backdrop-filter: blur(12px);
+    }
+
+    .voice-history__speaker {
+        font-size: 0.6rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        margin-block-end: var(--spacing-xs);
+    }
+
+    .voice-history__speaker--user { color: var(--cyan); }
+    .voice-history__speaker--agent { color: var(--magenta); }
+
+    .voice-history__content {
+        font-size: 0.85rem;
+        color: var(--text-primary);
+        line-height: 1.5;
+    }
+
+    .voice-history__time {
+        font-size: 0.55rem;
+        color: var(--text-dim);
+        font-family: var(--font-mono);
+        margin-block-start: var(--spacing-xs);
+    }
+
+    /* ===== Unsupported Banner ===== */
+    .voice-unsupported {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: calc(100dvh - 52px);
+        text-align: center;
+        padding: var(--spacing-xl);
+        gap: var(--spacing-md);
+    }
+
+    .voice-unsupported__icon {
+        font-size: 3rem;
+        opacity: 0.3;
+    }
+
+    .voice-unsupported__title {
+        font-size: 1.25rem;
+        font-weight: 300;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-primary);
+    }
+
+    .voice-unsupported__desc {
+        font-size: 0.85rem;
+        color: var(--text-dim);
+        max-width: 400px;
+    }
+
+    .voice-unsupported__link {
+        display: inline-block;
+        margin-block-start: var(--spacing-sm);
+        padding: var(--spacing-sm) var(--spacing-md);
+        background: var(--cyan-glow);
+        border: 1px solid var(--cyan-dim);
+        border-radius: var(--radius-md);
+        color: var(--cyan);
+        font-size: 0.85rem;
+        text-decoration: none;
+        transition: background 0.2s, border-color 0.2s;
+    }
+
+    .voice-unsupported__link:hover {
+        background: var(--cyan-dim);
+        border-color: var(--cyan);
+    }
+
+    .voice-unsupported__link:focus-visible {
+        outline: 2px solid var(--cyan);
+        outline-offset: 2px;
+    }
+
+    /* ===== Error Toast ===== */
+    .voice-error {
+        position: fixed;
+        bottom: var(--spacing-lg);
+        left: 50%;
+        transform: translateX(-50%) translateY(100px);
+        background: var(--bg-card);
+        border: 1px solid var(--red-dim);
+        border-radius: var(--radius-md);
+        padding: var(--spacing-sm) var(--spacing-lg);
+        color: var(--red);
+        font-size: 0.8rem;
+        backdrop-filter: blur(20px);
+        z-index: 300;
+        opacity: 0;
+        transition: transform 0.3s ease, opacity 0.3s ease;
+        pointer-events: none;
+    }
+
+    .voice-error--visible {
+        transform: translateX(-50%) translateY(0);
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    /* ===== Responsive ===== */
+    @media (max-width: 639px) {
+        .voice-card {
+            padding: var(--spacing-lg) var(--spacing-md);
+        }
+
+        .mic-btn {
+            width: 72px;
+            height: 72px;
+            font-size: 1.6rem;
+        }
+
+        .mic-icon {
+            width: 24px;
+            height: 24px;
+        }
+
+        .voice-history__scroll {
+            max-height: 240px;
+        }
+    }
+
+    /* ===== Reduced motion ===== */
+    @media (prefers-reduced-motion: reduce) {
+        .voice-visualizer__bar,
+        .mic-ring {
+            animation: none;
+        }
+
+        .mic-ring { opacity: 0.3; }
+
+        [data-state="listening"] ~ .voice-visualizer .voice-visualizer__bar,
+        [data-state="speaking"] ~ .voice-visualizer .voice-visualizer__bar {
+            height: 24px;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Unsupported browser fallback -->
+<section class="voice-unsupported" id="voiceUnsupported" hidden>
+    <div class="voice-unsupported__icon" aria-hidden="true">&#128263;</div>
+    <h1 class="voice-unsupported__title">Voice Chat Unavailable</h1>
+    <p class="voice-unsupported__desc" id="voiceUnsupportedDesc">
+        Voice chat requires Chrome or Edge over HTTPS. The Web Speech API is not available on insecure connections.
+    </p>
+    <a class="voice-unsupported__link" id="voiceUnsupportedLink" hidden
+       aria-label="Switch to HTTPS version of this page">Switch to HTTPS</a>
+</section>
+
+<!-- Main voice interface -->
+<main class="voice-page" id="voicePage">
+    <section class="voice-card" aria-label="Voice chat interface">
+        <h1 class="voice-status" id="voiceStatus" data-state="ready">Ready</h1>
+
+        <!-- Visualizer bars -->
+        <div class="voice-visualizer" aria-hidden="true">
+            <div class="voice-visualizer__bar"></div>
+            <div class="voice-visualizer__bar"></div>
+            <div class="voice-visualizer__bar"></div>
+            <div class="voice-visualizer__bar"></div>
+            <div class="voice-visualizer__bar"></div>
+            <div class="voice-visualizer__bar"></div>
+            <div class="voice-visualizer__bar"></div>
+            <div class="voice-visualizer__bar"></div>
+            <div class="voice-visualizer__bar"></div>
+        </div>
+
+        <!-- Mic button -->
+        <div class="voice-controls">
+            <div class="mic-btn-wrap">
+                <div class="mic-ring" aria-hidden="true"></div>
+                <button class="mic-btn" id="micBtn" type="button"
+                        aria-label="Press to talk">
+                    <!-- Mic icon (default) -->
+                    <svg class="mic-icon mic-icon--mic" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5z"/>
+                        <path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/>
+                    </svg>
+                    <!-- Stop icon (shown when listening) -->
+                    <svg class="mic-icon mic-icon--stop" viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Transcript -->
+        <div class="voice-transcript" id="transcriptArea" hidden>
+            <div class="voice-transcript__label">You said</div>
+            <p class="voice-transcript__text" id="transcriptText"></p>
+        </div>
+
+        <!-- Response -->
+        <div class="voice-transcript" id="responseArea" hidden>
+            <div class="voice-transcript__label">Response</div>
+            <p class="voice-response__text" id="responseText"></p>
+        </div>
+    </section>
+
+    <!-- Conversation history -->
+    <section class="voice-history" id="historySection" hidden aria-label="Conversation history">
+        <h2 class="voice-history__title">Conversation</h2>
+        <div class="voice-history__scroll" id="historyScroll" role="log" aria-live="polite"></div>
+    </section>
+</main>
+
+<!-- Error toast -->
+<div class="voice-error" id="errorToast" role="alert" aria-live="assertive"></div>
+
+<script>
+(function () {
+    'use strict';
+
+    // ===== Feature detection =====
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const isSecure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const httpsUrl = 'https://' + location.hostname + ':8443' + location.pathname;
+
+    function showUnsupported(reason) {
+        document.getElementById('voicePage').hidden = true;
+        const section = document.getElementById('voiceUnsupported');
+        section.hidden = false;
+
+        const desc = document.getElementById('voiceUnsupportedDesc');
+        const link = document.getElementById('voiceUnsupportedLink');
+
+        desc.textContent = reason;
+
+        // Only show HTTPS link if actually on HTTP
+        if (location.protocol === 'http:') {
+            link.hidden = false;
+            link.href = httpsUrl;
+            link.textContent = 'Switch to HTTPS: ' + httpsUrl;
+        }
+    }
+
+    if (!SpeechRecognition) {
+        if (isSecure) {
+            showUnsupported('Voice chat requires the Web Speech API. Please use Chrome or Edge. If using a self-signed certificate, visit this page directly and accept the certificate first.');
+        } else {
+            showUnsupported('Voice chat requires Chrome or Edge over HTTPS for microphone access.');
+        }
+        return;
+    }
+
+    // SpeechRecognition exists but we're on HTTP — it may fail at start().
+    // We'll catch that in the mic click handler and show a helpful message.
+    const speechMayFail = !isSecure;
+
+    // ===== DOM refs =====
+    const statusEl = document.getElementById('voiceStatus');
+    const micBtn = document.getElementById('micBtn');
+    const transcriptArea = document.getElementById('transcriptArea');
+    const transcriptText = document.getElementById('transcriptText');
+    const responseArea = document.getElementById('responseArea');
+    const responseText = document.getElementById('responseText');
+    const historyScroll = document.getElementById('historyScroll');
+    const historySection = document.getElementById('historySection');
+    const errorToast = document.getElementById('errorToast');
+
+    // ===== State =====
+    let currentState = 'ready'; // ready | listening | processing | speaking
+    let recognition = null;
+    let currentAudio = null;
+    let errorTimeout = null;
+
+    // ===== CSRF =====
+    function getCsrf() {
+        const match = document.cookie.match(/csrftoken=([^;]+)/);
+        return match ? match[1] : '';
+    }
+
+    // ===== State labels =====
+    const STATE_LABELS = {
+        ready: 'Ready',
+        listening: 'Listening\u2026',
+        processing: 'Processing\u2026',
+        speaking: 'Speaking\u2026',
+        error: 'Error',
+    };
+
+    // ===== State machine =====
+    function setState(state, label) {
+        currentState = state;
+        statusEl.dataset.state = state;
+        statusEl.textContent = label || STATE_LABELS[state] || state;
+
+        micBtn.setAttribute('aria-label',
+            state === 'listening' ? 'Stop listening' : 'Press to talk'
+        );
+    }
+
+    // ===== Error handling =====
+    function showError(msg) {
+        errorToast.textContent = msg;
+        errorToast.classList.add('voice-error--visible');
+        clearTimeout(errorTimeout);
+        errorTimeout = setTimeout(function () {
+            errorToast.classList.remove('voice-error--visible');
+        }, 4000);
+    }
+
+    // ===== History =====
+    function addToHistory(speaker, text) {
+        historySection.hidden = false;
+
+        const item = document.createElement('div');
+        item.className = 'voice-history__item';
+
+        const label = document.createElement('div');
+        label.className = 'voice-history__speaker voice-history__speaker--' + speaker;
+        label.textContent = speaker === 'user' ? 'You' : 'Agent';
+
+        const content = document.createElement('p');
+        content.className = 'voice-history__content';
+        content.textContent = text;
+
+        const time = document.createElement('div');
+        time.className = 'voice-history__time';
+        time.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+        item.appendChild(label);
+        item.appendChild(content);
+        item.appendChild(time);
+
+        // Prepend so newest is on top
+        historyScroll.prepend(item);
+
+        // Cap at 20 entries
+        while (historyScroll.children.length > 20) {
+            historyScroll.lastElementChild.remove();
+        }
+    }
+
+    // ===== Speech Recognition =====
+    function createRecognition() {
+        const rec = new SpeechRecognition();
+        rec.continuous = false;
+        rec.interimResults = true;
+        rec.lang = 'en-US';
+        rec.maxAlternatives = 1;
+
+        rec.onstart = function () {
+            setState('listening');
+        };
+
+        rec.onresult = function (event) {
+            let interim = '';
+            let final = '';
+
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                const transcript = event.results[i][0].transcript;
+                if (event.results[i].isFinal) {
+                    final += transcript;
+                } else {
+                    interim += transcript;
+                }
+            }
+
+            transcriptArea.hidden = false;
+
+            if (final) {
+                transcriptText.textContent = final;
+                transcriptText.classList.remove('voice-transcript__text--interim');
+            } else if (interim) {
+                transcriptText.textContent = interim;
+                transcriptText.classList.add('voice-transcript__text--interim');
+            }
+        };
+
+        rec.onend = function () {
+            const text = transcriptText.textContent.trim();
+            if (text && currentState === 'listening') {
+                sendMessage(text);
+            } else if (currentState === 'listening') {
+                setState('ready');
+            }
+        };
+
+        rec.onerror = function (event) {
+            if (event.error === 'not-allowed') {
+                if (speechMayFail) {
+                    showUnsupported('Microphone access denied — HTTPS is required for speech recognition on this browser.');
+                    return;
+                }
+                showError('Microphone access denied. Please allow microphone permissions.');
+            } else if (event.error === 'no-speech') {
+                setState('ready');
+            } else if (event.error === 'aborted') {
+                // User cancelled
+            } else {
+                showError('Speech recognition error: ' + event.error);
+            }
+            if (currentState === 'listening') {
+                setState('ready');
+            }
+        };
+
+        return rec;
+    }
+
+    // ===== Poll for agent response =====
+    var POLL_INTERVAL = 2000;
+    var POLL_MAX_ATTEMPTS = 30;
+
+    async function pollForResponse(sinceId) {
+        for (var attempt = 0; attempt < POLL_MAX_ATTEMPTS; attempt++) {
+            await new Promise(function (resolve) { setTimeout(resolve, POLL_INTERVAL); });
+
+            try {
+                var resp = await fetch('/api/chat/history/?since_id=' + sinceId + '&limit=5');
+                if (!resp.ok) continue;
+
+                var data = await resp.json();
+                var messages = data.messages || data.history || data || [];
+
+                if (!Array.isArray(messages)) continue;
+
+                var outbound = messages.find(function (m) { return m.direction === 'outbound'; });
+                if (outbound) {
+                    var text = outbound.content || outbound.text || outbound.message || '';
+                    var ts = outbound.timestamp || outbound.created_at || outbound.time || null;
+                    return { text: text, timestamp: ts };
+                }
+            } catch (_) {
+                // Network error on poll — keep trying
+            }
+        }
+        return null;
+    }
+
+    // ===== Send message to chat API =====
+    async function sendMessage(text) {
+        setState('processing');
+        addToHistory('user', text);
+
+        try {
+            var res = await fetch('/api/chat/send/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCsrf(),
+                },
+                body: JSON.stringify({ message: text }),
+            });
+
+            if (!res.ok) {
+                throw new Error('Server returned ' + res.status);
+            }
+
+            var data = await res.json();
+            var messageId = data.message_id;
+
+            if (!messageId) {
+                throw new Error('No message_id returned from server');
+            }
+
+            // Poll for the agent's response
+            var result = await pollForResponse(messageId);
+
+            if (result && result.text) {
+                responseArea.hidden = false;
+                responseText.textContent = result.text;
+                addToHistory('agent', result.text);
+                await speakResponse(result.text);
+            } else {
+                showError('Response timed out — the agent may still be processing');
+                setState('ready');
+            }
+
+        } catch (err) {
+            showError('Failed to send message: ' + err.message);
+            setState('ready');
+        }
+    }
+
+    // ===== TTS Playback =====
+    async function speakResponse(text) {
+        setState('speaking');
+
+        try {
+            // Backend auto-detects emotion from amygdala_state.json
+            const res = await fetch('/api/voice/tts/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCsrf(),
+                },
+                body: JSON.stringify({ text: text }),
+            });
+
+            if (res.ok) {
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                currentAudio = new Audio(url);
+
+                currentAudio.onended = function () {
+                    URL.revokeObjectURL(url);
+                    currentAudio = null;
+                    setState('ready');
+                };
+
+                currentAudio.onerror = function () {
+                    URL.revokeObjectURL(url);
+                    currentAudio = null;
+                    fallbackTTS(text);
+                };
+
+                await currentAudio.play();
+                return;
+            }
+        } catch (_) {
+            // TTS endpoint not available — use browser fallback
+        }
+
+        fallbackTTS(text);
+    }
+
+    // ===== Browser TTS fallback =====
+    function fallbackTTS(text) {
+        if (!('speechSynthesis' in window)) {
+            setState('ready');
+            return;
+        }
+
+        speechSynthesis.cancel();
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.rate = 1.0;
+        utterance.pitch = 1.1;
+
+        // Try to pick a female voice
+        const voices = speechSynthesis.getVoices();
+        const preferred = voices.find(function (v) {
+            return v.lang.startsWith('en') && /female|zira|samantha|karen|victoria/i.test(v.name);
+        }) || voices.find(function (v) {
+            return v.lang.startsWith('en');
+        });
+
+        if (preferred) utterance.voice = preferred;
+
+        utterance.onend = function () { setState('ready'); };
+        utterance.onerror = function () { setState('ready'); };
+
+        speechSynthesis.speak(utterance);
+    }
+
+    // ===== Mic button click handler =====
+    micBtn.addEventListener('click', function () {
+        if (currentState === 'listening') {
+            if (recognition) recognition.stop();
+            return;
+        }
+
+        if (currentState === 'speaking') {
+            if (currentAudio) {
+                currentAudio.pause();
+                currentAudio = null;
+            }
+            speechSynthesis.cancel();
+            setState('ready');
+            return;
+        }
+
+        if (currentState === 'processing') {
+            return;
+        }
+
+        // Start listening
+        transcriptText.textContent = '';
+        transcriptText.classList.remove('voice-transcript__text--interim');
+        responseArea.hidden = true;
+
+        recognition = createRecognition();
+        try {
+            recognition.start();
+        } catch (err) {
+            if (speechMayFail) {
+                showUnsupported('Speech recognition failed — HTTPS is required. Your browser blocked the microphone on this insecure connection.');
+            } else {
+                showError('Could not start microphone: ' + err.message);
+            }
+        }
+    });
+
+    // ===== Keyboard shortcut: Space to toggle =====
+    document.addEventListener('keydown', function (e) {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        if (e.code === 'Space') {
+            e.preventDefault();
+            micBtn.click();
+        }
+    });
+
+    // ===== Load voices (needed for some browsers) =====
+    if ('speechSynthesis' in window) {
+        speechSynthesis.getVoices();
+        speechSynthesis.onvoiceschanged = function () { speechSynthesis.getVoices(); };
+    }
+
+})();
+</script>
+{% endblock %}

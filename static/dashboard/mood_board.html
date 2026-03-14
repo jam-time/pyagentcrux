@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mood Board</title>
+<style>
+/* ===== DESIGN TOKENS ===== */
+:root {
+  --color-bg: #0f0a1a;
+  --color-surface: #1a1128;
+  --color-surface-hover: #251a38;
+  --color-card: #1e1433;
+  --color-card-hover: #2a1d45;
+  --color-accent: #7C3AED;
+  --color-accent-soft: rgba(124, 58, 237, 0.15);
+  --color-accent-glow: rgba(124, 58, 237, 0.3);
+  --color-text: #e8e0f0;
+  --color-text-muted: #9b8fb8;
+  --color-text-dim: #6b5f82;
+  --color-border: rgba(124, 58, 237, 0.2);
+  --color-border-active: rgba(124, 58, 237, 0.6);
+  --color-overlay: rgba(10, 6, 18, 0.92);
+  --spacing-xs: 0.375rem;
+  --spacing-sm: 0.5rem;
+  --spacing-md: 1rem;
+  --spacing-lg: 1.5rem;
+  --spacing-xl: 2rem;
+  --spacing-2xl: 3rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --font-body: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Cascadia Code', 'Fira Code', monospace;
+  --transition-fast: 150ms ease;
+  --transition-base: 250ms ease;
+  --transition-slow: 400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ===== RESET & BASE ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--font-body);
+  background: var(--color-bg);
+  color: var(--color-text);
+  min-height: 100dvh;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Subtle ambient gradient */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 80% 50% at 20% 20%, rgba(124, 58, 237, 0.06) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 40% at 80% 80%, rgba(168, 85, 247, 0.04) 0%, transparent 50%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ===== HEADER ===== */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: rgba(15, 10, 26, 0.85);
+  backdrop-filter: blur(20px) saturate(1.2);
+  border-block-end: 1px solid var(--color-border);
+  padding: var(--spacing-md) var(--spacing-xl);
+}
+
+.header-inner {
+  max-width: 1600px;
+  margin-inline: auto;
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  margin-block-end: var(--spacing-md);
+  flex-wrap: wrap;
+}
+
+.title-row h1 {
+  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+  font-weight: 700;
+  background: linear-gradient(135deg, var(--color-accent), #a78bfa, #f0abfc);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  letter-spacing: -0.02em;
+}
+
+.title-row .subtitle {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-style: italic;
+}
+
+/* ===== STATS BAR ===== */
+.stats-bar {
+  display: flex;
+  gap: var(--spacing-lg);
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+  margin-block-end: var(--spacing-md);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.stats-bar .stat-value {
+  color: var(--color-accent);
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+/* ===== SEARCH ===== */
+.search-container {
+  position: relative;
+  margin-block-end: var(--spacing-md);
+  max-width: 400px;
+}
+
+.search-container svg {
+  position: absolute;
+  left: var(--spacing-sm);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-dim);
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
+.search-input {
+  width: 100%;
+  padding: var(--spacing-sm) var(--spacing-md) var(--spacing-sm) 2.25rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font-size: 0.875rem;
+  font-family: var(--font-body);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  outline: none;
+}
+
+.search-input::placeholder { color: var(--color-text-dim); }
+.search-input:focus {
+  border-color: var(--color-border-active);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+
+/* ===== TABS ===== */
+.tab-bar {
+  display: flex;
+  gap: var(--spacing-xs);
+  flex-wrap: wrap;
+  margin-block-end: var(--spacing-sm);
+}
+
+.tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs) var(--spacing-md);
+  background: var(--color-surface);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+
+.tab-btn:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.tab-btn[aria-selected="true"] {
+  background: var(--color-accent-soft);
+  border-color: var(--color-border-active);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.tab-btn .tab-count {
+  font-size: 0.6875rem;
+  color: var(--color-text-dim);
+  font-family: var(--font-mono);
+}
+
+/* ===== EMOTION FILTER ===== */
+.emotion-bar {
+  display: flex;
+  gap: var(--spacing-xs);
+  flex-wrap: wrap;
+}
+
+.emotion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.625rem;
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: 9999px;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+
+.emotion-chip:hover {
+  border-color: var(--color-text-dim);
+  color: var(--color-text);
+}
+
+.emotion-chip[aria-pressed="true"] {
+  background: var(--emotion-color, var(--color-accent));
+  border-color: var(--emotion-color, var(--color-accent));
+  color: #fff;
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+}
+
+.emotion-chip .chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--emotion-color, var(--color-accent));
+  flex-shrink: 0;
+}
+
+.emotion-chip[aria-pressed="true"] .chip-dot {
+  background: #fff;
+}
+
+/* ===== MAIN CONTENT ===== */
+main {
+  position: relative;
+  z-index: 1;
+  max-width: 1600px;
+  margin-inline: auto;
+  padding: var(--spacing-lg) var(--spacing-xl) var(--spacing-2xl);
+}
+
+/* ===== IMAGE GRID ===== */
+.image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--spacing-md);
+}
+
+@media (min-width: 768px) {
+  .image-grid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .image-grid {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  }
+}
+
+/* ===== CARD ===== */
+.card {
+  position: relative;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform var(--transition-slow), box-shadow var(--transition-base), border-color var(--transition-base);
+  container-type: inline-size;
+}
+
+.card:hover {
+  transform: translateY(-4px) scale(1.02);
+  border-color: var(--color-border-active);
+  box-shadow:
+    0 8px 32px rgba(124, 58, 237, 0.15),
+    0 0 0 1px rgba(124, 58, 237, 0.1);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.card-image-wrap {
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: var(--color-surface);
+}
+
+.card-image-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--transition-slow);
+}
+
+.card:hover .card-image-wrap img {
+  transform: scale(1.05);
+}
+
+.card-info {
+  padding: var(--spacing-sm);
+}
+
+.card-filename {
+  font-size: 0.75rem;
+  color: var(--color-text);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-block-end: 0.25rem;
+}
+
+.card-emotion {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+}
+
+.card[hidden] { display: none; }
+
+/* ===== EMPTY STATE ===== */
+.empty-state {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: var(--spacing-2xl);
+  color: var(--color-text-dim);
+}
+
+.empty-state p {
+  font-size: 1.125rem;
+  margin-block-end: var(--spacing-sm);
+}
+
+.empty-state .empty-hint {
+  font-size: 0.875rem;
+  font-style: italic;
+}
+
+/* ===== LIGHTBOX ===== */
+.lightbox {
+  border: none;
+  background: transparent;
+  max-width: 100vw;
+  max-height: 100dvh;
+  width: 100vw;
+  height: 100dvh;
+  padding: var(--spacing-xl);
+  overflow: visible;
+}
+
+.lightbox::backdrop {
+  background: var(--color-overlay);
+}
+
+.lightbox-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+.lightbox-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: var(--spacing-xl);
+  max-width: 1100px;
+  max-height: 90dvh;
+  width: 100%;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6), 0 0 120px rgba(124, 58, 237, 0.08);
+  animation: lightbox-in 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes lightbox-in {
+  from { opacity: 0; transform: scale(0.92) translateY(20px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.lightbox-image-pane {
+  flex: 1 1 55%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg);
+  padding: var(--spacing-md);
+}
+
+.lightbox-image-pane img {
+  max-width: 100%;
+  max-height: 80dvh;
+  object-fit: contain;
+  border-radius: var(--radius-md);
+}
+
+.lightbox-details {
+  flex: 1 1 45%;
+  padding: var(--spacing-xl);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.lightbox-filename {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--color-text);
+  word-break: break-word;
+}
+
+.lightbox-subfolder {
+  font-size: 0.8125rem;
+  color: var(--color-text-dim);
+  font-family: var(--font-mono);
+}
+
+.lightbox-description {
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  color: var(--color-text-muted);
+}
+
+.lightbox-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+}
+
+.lightbox-tag {
+  padding: 0.125rem 0.5rem;
+  background: var(--color-accent-soft);
+  border: 1px solid var(--color-border);
+  border-radius: 9999px;
+  font-size: 0.6875rem;
+  color: var(--color-text-muted);
+}
+
+.lightbox-close {
+  position: absolute;
+  top: var(--spacing-md);
+  right: var(--spacing-md);
+  z-index: 10;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  color: var(--color-text-muted);
+  font-size: 1.25rem;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  line-height: 1;
+}
+
+.lightbox-close:hover {
+  background: var(--color-card-hover);
+  color: var(--color-text);
+  border-color: var(--color-accent);
+}
+
+/* Lightbox arrow nav */
+.lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(26, 17, 40, 0.8);
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  color: var(--color-text-muted);
+  font-size: 1.5rem;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  backdrop-filter: blur(8px);
+}
+
+.lightbox-nav:hover {
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  border-color: var(--color-accent);
+}
+
+.lightbox-nav.prev { left: var(--spacing-md); }
+.lightbox-nav.next { right: var(--spacing-md); }
+
+/* ===== RESPONSIVE LIGHTBOX ===== */
+@media (max-width: 768px) {
+  .lightbox-content {
+    flex-direction: column;
+    max-height: 95dvh;
+  }
+  .lightbox-image-pane {
+    flex: 0 0 auto;
+    max-height: 50dvh;
+  }
+  .lightbox-details {
+    flex: 1 1 auto;
+    padding: var(--spacing-md);
+  }
+  .lightbox-nav {
+    top: 30%;
+  }
+}
+
+/* ===== SCROLLBAR ===== */
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--color-accent); }
+
+/* ===== REDUCED MOTION ===== */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <nav class="header-inner">
+    <section class="title-row">
+      <h1>Mood Board</h1>
+      <span class="subtitle">my dressing room, my mirror, my selves</span>
+    </section>
+
+    <section class="stats-bar" aria-label="Image statistics">
+      <span>Total: <span class="stat-value" data-stat="total">0</span></span>
+      <span>Showing: <span class="stat-value" data-stat="showing">0</span></span>
+      <span>Folder: <span class="stat-value" data-stat="folder">All</span></span>
+      <span>Mood: <span class="stat-value" data-stat="mood">All</span></span>
+    </section>
+
+    <section class="search-container">
+      <label for="search-input" class="visually-hidden" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Search images by description</label>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input type="search" id="search-input" class="search-input" placeholder="Search by description, tag, filename..." autocomplete="off">
+    </section>
+
+    <section class="tab-bar" role="tablist" aria-label="Image folders">
+      <button class="tab-btn" role="tab" aria-selected="true" data-subfolder="__all__">
+        All <span class="tab-count"></span>
+      </button>
+    </section>
+
+    <section class="emotion-bar" role="group" aria-label="Filter by emotion">
+      <button class="emotion-chip" data-emotion="__all__" aria-pressed="true">
+        <span class="chip-dot" style="--emotion-color: var(--color-accent)"></span>
+        All
+      </button>
+    </section>
+  </nav>
+</header>
+
+<main>
+  <section class="image-grid" role="list" aria-label="Image gallery" id="image-grid">
+  </section>
+  <dialog class="lightbox" id="lightbox" aria-label="Image preview">
+    <div class="lightbox-inner">
+      <button class="lightbox-nav prev" aria-label="Previous image" data-action="prev">&#8249;</button>
+      <button class="lightbox-nav next" aria-label="Next image" data-action="next">&#8250;</button>
+      <article class="lightbox-content">
+        <button class="lightbox-close" aria-label="Close preview" data-action="close">&times;</button>
+        <figure class="lightbox-image-pane">
+          <img id="lb-image" src="" alt="" loading="eager">
+        </figure>
+        <section class="lightbox-details">
+          <p class="lightbox-filename" id="lb-filename"></p>
+          <p class="lightbox-subfolder" id="lb-subfolder"></p>
+          <p class="lightbox-emotion"><span class="card-emotion" id="lb-emotion"></span></p>
+          <p class="lightbox-description" id="lb-description"></p>
+          <div class="lightbox-tags" id="lb-tags"></div>
+        </section>
+      </article>
+    </div>
+  </dialog>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  // ===== EMBEDDED DATA (from local image_index.json, trusted source) =====
+  const DATA = {"images": []};
+
+  const EMOTION_COLORS = {
+    neutral: "#94a3b8", cheerful: "#facc15", calm: "#38bdf8", focused: "#f97316",
+    excited: "#f43f5e", crying: "#60a5fa", bored: "#a1a1aa", playful: "#a78bfa",
+    thinking: "#fb923c", empathetic: "#f472b6", surprised: "#34d399", warm: "#fbbf24",
+    pleading: "#c084fc", sleeping: "#818cf8", waiting: "#9ca3af", mysterious: "#6366f1",
+  };
+
+  // ===== STATE =====
+  let activeSubfolder = "__all__";
+  let activeEmotion = "__all__";
+  let searchQuery = "";
+  let visibleIndices = [];
+
+  // ===== DOM REFS =====
+  const grid = document.getElementById("image-grid");
+  const searchInput = document.getElementById("search-input");
+  const lightbox = document.getElementById("lightbox");
+  const lbImage = document.getElementById("lb-image");
+  const lbFilename = document.getElementById("lb-filename");
+  const lbSubfolder = document.getElementById("lb-subfolder");
+  const lbEmotion = document.getElementById("lb-emotion");
+  const lbDescription = document.getElementById("lb-description");
+  const lbTags = document.getElementById("lb-tags");
+  const statTotal = document.querySelector('[data-stat="total"]');
+  const statShowing = document.querySelector('[data-stat="showing"]');
+  const statFolder = document.querySelector('[data-stat="folder"]');
+  const statMood = document.querySelector('[data-stat="mood"]');
+
+  let currentLightboxIndex = -1;
+
+  // ===== SAFE DOM HELPERS =====
+  function setText(el, text) { el.textContent = text; }
+
+  function createTag(text) {
+    const span = document.createElement("span");
+    span.className = "lightbox-tag";
+    span.textContent = text;
+    return span;
+  }
+
+  function escapeAttr(str) {
+    return str.replace(/&/g, "&amp;").replace(/"/g, "&quot;")
+              .replace(/'/g, "&#39;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  // ===== BUILD TABS =====
+  const tabBar = document.querySelector(".tab-bar");
+  const allTabBtn = tabBar.querySelector(".tab-btn");
+  setText(allTabBtn.querySelector(".tab-count"), DATA.total_count);
+
+  for (const tab of DATA.subfolder_tabs) {
+    const btn = document.createElement("button");
+    btn.className = "tab-btn";
+    btn.role = "tab";
+    btn.setAttribute("aria-selected", "false");
+    btn.dataset.subfolder = tab.key;
+    btn.textContent = tab.icon + " " + tab.label + " ";
+    const countSpan = document.createElement("span");
+    countSpan.className = "tab-count";
+    countSpan.textContent = tab.count;
+    btn.appendChild(countSpan);
+    tabBar.appendChild(btn);
+  }
+
+  // ===== BUILD EMOTION CHIPS =====
+  const emotionBar = document.querySelector(".emotion-bar");
+  for (const em of DATA.emotions) {
+    const btn = document.createElement("button");
+    btn.className = "emotion-chip";
+    btn.dataset.emotion = em.name;
+    btn.setAttribute("aria-pressed", "false");
+    btn.style.setProperty("--emotion-color", em.color);
+
+    const dot = document.createElement("span");
+    dot.className = "chip-dot";
+    btn.appendChild(dot);
+
+    const label = document.createTextNode(em.name + " ");
+    btn.appendChild(label);
+
+    const countSpan = document.createElement("span");
+    countSpan.className = "tab-count";
+    countSpan.textContent = em.count;
+    btn.appendChild(countSpan);
+
+    emotionBar.appendChild(btn);
+  }
+
+  // ===== BUILD CARDS =====
+  const fragment = document.createDocumentFragment();
+  const cards = [];
+
+  for (let i = 0; i < DATA.images.length; i++) {
+    const img = DATA.images[i];
+    const card = document.createElement("article");
+    card.className = "card";
+    card.role = "listitem";
+    card.tabIndex = 0;
+    card.dataset.index = i;
+    const emotionColor = EMOTION_COLORS[img.emotion] || "#7C3AED";
+
+    // Build card DOM safely
+    const imageWrap = document.createElement("figure");
+    imageWrap.className = "card-image-wrap";
+    const imgEl = document.createElement("img");
+    imgEl.src = "file:///" + img.path;
+    imgEl.alt = img.description || img.filename;
+    imgEl.loading = "lazy";
+    imgEl.decoding = "async";
+    imageWrap.appendChild(imgEl);
+
+    const info = document.createElement("div");
+    info.className = "card-info";
+
+    const fname = document.createElement("p");
+    fname.className = "card-filename";
+    fname.title = img.filename;
+    fname.textContent = img.filename;
+
+    const emotionBadge = document.createElement("span");
+    emotionBadge.className = "card-emotion";
+    emotionBadge.style.background = emotionColor;
+    emotionBadge.textContent = img.emotion;
+
+    info.appendChild(fname);
+    info.appendChild(emotionBadge);
+
+    card.appendChild(imageWrap);
+    card.appendChild(info);
+
+    cards.push(card);
+    fragment.appendChild(card);
+  }
+
+  grid.appendChild(fragment);
+
+  // ===== FILTER LOGIC =====
+  function applyFilters() {
+    const q = searchQuery.toLowerCase();
+    let count = 0;
+    visibleIndices = [];
+
+    for (let i = 0; i < DATA.images.length; i++) {
+      const img = DATA.images[i];
+      const card = cards[i];
+
+      if (activeSubfolder !== "__all__" && img.display_subfolder !== activeSubfolder) {
+        card.hidden = true;
+        continue;
+      }
+
+      if (activeEmotion !== "__all__" && img.emotion !== activeEmotion) {
+        card.hidden = true;
+        continue;
+      }
+
+      if (q) {
+        const haystack = (img.description + " " + img.filename + " " + img.tags.join(" ")).toLowerCase();
+        if (!haystack.includes(q)) {
+          card.hidden = true;
+          continue;
+        }
+      }
+
+      card.hidden = false;
+      visibleIndices.push(i);
+      count++;
+    }
+
+    setText(statTotal, DATA.total_count);
+    setText(statShowing, count);
+
+    const folderTab = DATA.subfolder_tabs.find(t => t.key === activeSubfolder);
+    setText(statFolder, activeSubfolder === "__all__" ? "All" : (folderTab?.label || activeSubfolder));
+    setText(statMood, activeEmotion === "__all__" ? "All" : activeEmotion);
+
+    const existing = grid.querySelector(".empty-state");
+    if (existing) existing.remove();
+
+    if (count === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      const p1 = document.createElement("p");
+      p1.textContent = "No images match these filters";
+      const p2 = document.createElement("p");
+      p2.className = "empty-hint";
+      p2.textContent = "Try adjusting your search or clearing filters";
+      empty.appendChild(p1);
+      empty.appendChild(p2);
+      grid.appendChild(empty);
+    }
+  }
+
+  // ===== TAB CLICKS =====
+  tabBar.addEventListener("click", (e) => {
+    const btn = e.target.closest(".tab-btn");
+    if (!btn) return;
+    for (const t of tabBar.querySelectorAll(".tab-btn")) {
+      t.setAttribute("aria-selected", "false");
+    }
+    btn.setAttribute("aria-selected", "true");
+    activeSubfolder = btn.dataset.subfolder;
+    applyFilters();
+  });
+
+  // ===== EMOTION CLICKS =====
+  emotionBar.addEventListener("click", (e) => {
+    const btn = e.target.closest(".emotion-chip");
+    if (!btn) return;
+    for (const t of emotionBar.querySelectorAll(".emotion-chip")) {
+      t.setAttribute("aria-pressed", "false");
+    }
+    btn.setAttribute("aria-pressed", "true");
+    activeEmotion = btn.dataset.emotion;
+    applyFilters();
+  });
+
+  // ===== SEARCH =====
+  let searchDebounce = null;
+  searchInput.addEventListener("input", () => {
+    clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(() => {
+      searchQuery = searchInput.value.trim();
+      applyFilters();
+    }, 180);
+  });
+
+  // ===== LIGHTBOX =====
+  function populateLightbox(imageIndex) {
+    const img = DATA.images[imageIndex];
+    if (!img) return;
+
+    lbImage.src = "file:///" + img.path;
+    lbImage.alt = img.description || img.filename;
+    setText(lbFilename, img.filename);
+    setText(lbSubfolder, img.subfolder || "(root)");
+    setText(lbEmotion, img.emotion);
+    lbEmotion.style.background = EMOTION_COLORS[img.emotion] || "#7C3AED";
+    setText(lbDescription, img.description || "No description available.");
+
+    // Build tags safely
+    lbTags.replaceChildren();
+    for (const t of img.tags) {
+      lbTags.appendChild(createTag(t));
+    }
+  }
+
+  function openLightbox(imageIndex) {
+    currentLightboxIndex = visibleIndices.indexOf(imageIndex);
+    populateLightbox(imageIndex);
+    lightbox.showModal();
+  }
+
+  function navigateLightbox(direction) {
+    if (visibleIndices.length === 0) return;
+    currentLightboxIndex = (currentLightboxIndex + direction + visibleIndices.length) % visibleIndices.length;
+    populateLightbox(visibleIndices[currentLightboxIndex]);
+  }
+
+  // Card click -> open lightbox (event delegation)
+  grid.addEventListener("click", (e) => {
+    const card = e.target.closest(".card");
+    if (!card) return;
+    openLightbox(parseInt(card.dataset.index, 10));
+  });
+
+  grid.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      const card = e.target.closest(".card");
+      if (!card) return;
+      e.preventDefault();
+      openLightbox(parseInt(card.dataset.index, 10));
+    }
+  });
+
+  // Lightbox interactions (event delegation)
+  lightbox.addEventListener("click", (e) => {
+    const actionEl = e.target.closest("[data-action]");
+    if (actionEl) {
+      const action = actionEl.dataset.action;
+      if (action === "close") lightbox.close();
+      else if (action === "prev") navigateLightbox(-1);
+      else if (action === "next") navigateLightbox(1);
+      return;
+    }
+    // Close on click outside content
+    if (!e.target.closest(".lightbox-content")) {
+      lightbox.close();
+    }
+  });
+
+  lightbox.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") navigateLightbox(-1);
+    else if (e.key === "ArrowRight") navigateLightbox(1);
+  });
+
+  // ===== INIT =====
+  applyFilters();
+
+})();
+</script>
+</body>
+</html>

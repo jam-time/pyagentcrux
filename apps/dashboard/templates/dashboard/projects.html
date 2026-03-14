@@ -1,0 +1,272 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Projects — pyagentcrux{% endblock %}
+{% block nav_projects %}nav-link--active{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ===== PROJECTS PAGE STYLES ===== */
+
+.projects-header {
+  max-width: 1600px;
+  margin-inline: auto;
+  padding: var(--spacing-lg) var(--spacing-xl) 0;
+}
+
+.projects-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  margin-block-end: var(--spacing-md);
+  flex-wrap: wrap;
+}
+
+.projects-title-row h1 {
+  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+  font-weight: 700;
+  background: linear-gradient(135deg, var(--cyan), var(--amber));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  letter-spacing: -0.02em;
+}
+
+.projects-subtitle {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  font-style: italic;
+}
+
+.projects-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-sm);
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  margin-block-end: var(--spacing-lg);
+}
+
+.projects-count .stat-value {
+  color: var(--cyan);
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+/* ===== PROJECT GRID ===== */
+.projects-grid {
+  max-width: 1600px;
+  margin-inline: auto;
+  padding: 0 var(--spacing-xl) var(--spacing-xl);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--spacing-lg);
+}
+
+.project-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  transition: border-color 0.2s, box-shadow 0.2s, transform 0.15s;
+  cursor: pointer;
+}
+
+.project-card:hover {
+  border-color: var(--cyan-dim);
+  box-shadow: 0 4px 24px rgba(0, 212, 255, 0.08);
+  transform: translateY(-2px);
+}
+
+.project-card__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, var(--cyan-glow), rgba(212, 163, 115, 0.08));
+  border: 1px solid var(--border-glass);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+}
+
+.project-card__name {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.project-card__file {
+  font-size: 0.7rem;
+  font-family: var(--font-mono);
+  color: var(--text-dim);
+}
+
+.project-card__btn {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--cyan-glow);
+  border: 1px solid var(--cyan-dim);
+  border-radius: var(--radius-sm);
+  color: var(--cyan);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  text-decoration: none;
+}
+
+.project-card__btn:hover {
+  background: rgba(0, 212, 255, 0.2);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.projects-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: var(--spacing-xl);
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+/* ===== FULLSCREEN OVERLAY ===== */
+.project-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  background: rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  align-items: center;
+  justify-content: center;
+}
+
+.project-overlay--open {
+  display: flex;
+}
+
+.project-overlay__inner {
+  position: relative;
+  width: 90vw;
+  height: 90vh;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--border-glass);
+  box-shadow: 0 16px 64px rgba(0, 0, 0, 0.6);
+}
+
+.project-overlay__iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #fff;
+}
+
+.project-overlay__close {
+  position: absolute;
+  top: var(--spacing-sm);
+  right: var(--spacing-sm);
+  z-index: 9001;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--border-glass);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 1.1rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, border-color 0.15s;
+  line-height: 1;
+}
+
+.project-overlay__close:hover {
+  background: var(--red-dim);
+  border-color: var(--red);
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="projects-header">
+  <div class="projects-title-row">
+    <h1>Projects</h1>
+    <span class="projects-subtitle">free-time creations</span>
+  </div>
+  <div class="projects-count">
+    <span class="stat-value">{{ projects|length }}</span> project{{ projects|length|pluralize }}
+  </div>
+</div>
+
+<div class="projects-grid">
+  {% for project in projects %}
+  <div class="project-card" onclick="openProject('{{ project.filename }}')">
+    <div class="project-card__icon">&#9881;</div>
+    <div class="project-card__name">{{ project.label }}</div>
+    <div class="project-card__file">{{ project.filename }}</div>
+    <button class="project-card__btn" onclick="event.stopPropagation(); openProject('{{ project.filename }}')">Open</button>
+  </div>
+  {% empty %}
+  <div class="projects-empty">No projects found.</div>
+  {% endfor %}
+</div>
+
+<div class="project-overlay" id="projectOverlay">
+  <div class="project-overlay__inner">
+    <button class="project-overlay__close" id="projectClose" title="Close">&times;</button>
+    <iframe class="project-overlay__iframe" id="projectIframe" sandbox="allow-scripts allow-same-origin"></iframe>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    var overlay = document.getElementById('projectOverlay');
+    var iframe = document.getElementById('projectIframe');
+    var closeBtn = document.getElementById('projectClose');
+
+    window.openProject = function(filename) {
+        iframe.src = '/projects/' + encodeURIComponent(filename);
+        overlay.classList.add('project-overlay--open');
+        document.body.style.overflow = 'hidden';
+    };
+
+    function closeOverlay() {
+        overlay.classList.remove('project-overlay--open');
+        iframe.src = '';
+        document.body.style.overflow = '';
+    }
+
+    closeBtn.addEventListener('click', closeOverlay);
+
+    overlay.addEventListener('click', function(e) {
+        if (e.target === overlay) {
+            closeOverlay();
+        }
+    });
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && overlay.classList.contains('project-overlay--open')) {
+            closeOverlay();
+        }
+    });
+})();
+</script>
+{% endblock %}

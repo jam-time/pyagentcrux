@@ -1,0 +1,1088 @@
+{% extends "dashboard/base.html" %}
+
+{% block title %}Dashboard - {{ prefs.title|default:"pyagentcrux" }}{% endblock %}
+
+{% block nav_dashboard %}nav-link--active{% endblock %}
+{% block nav_extra %}<button class="nav-settings-btn" id="settingsBtn" title="Settings">&#9881;</button>{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ===== Settings Panel ===== */
+.settings-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 999;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s, visibility 0.3s;
+}
+
+.settings-overlay--open {
+    opacity: 1;
+    visibility: visible;
+}
+
+.settings-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(420px, 90vw);
+    background: var(--bg-surface);
+    border-left: 1px solid var(--border-glass);
+    z-index: 1000;
+    transform: translateX(100%);
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.settings-panel--open {
+    transform: translateX(0);
+}
+
+.settings-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid var(--border-glass);
+    flex-shrink: 0;
+}
+
+.settings-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-primary);
+}
+
+.settings-close {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 1.2rem;
+    padding: 0.25rem;
+    line-height: 1;
+    transition: color 0.2s;
+}
+
+.settings-close:hover { color: var(--text-primary); }
+
+.settings-body {
+    padding: 1.5rem;
+    flex: 1;
+    overflow-y: auto;
+}
+
+.settings-section {
+    margin-bottom: 1.5rem;
+}
+
+.settings-section-title {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 0.75rem;
+}
+
+.settings-field {
+    margin-bottom: 0.75rem;
+}
+
+.settings-label {
+    display: block;
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 0.3rem;
+}
+
+.settings-input {
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    font-size: 0.8rem;
+    transition: border-color 0.2s;
+}
+
+.settings-input:focus {
+    outline: none;
+    border-color: var(--cyan-dim);
+}
+
+.settings-input[type="number"] {
+    width: 80px;
+}
+
+.settings-color-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.5rem;
+}
+
+.settings-color-label {
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    min-width: 80px;
+}
+
+.settings-color-input {
+    width: 40px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    background: transparent;
+}
+
+.settings-color-hex {
+    flex: 1;
+    padding: 0.35rem 0.5rem;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+}
+
+.settings-color-hex:focus { outline: none; border-color: var(--cyan-dim); }
+
+/* Widget toggles */
+.widget-toggle-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.widget-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.4rem 0.5rem;
+    border-radius: var(--radius-sm);
+    cursor: grab;
+    transition: background 0.15s;
+}
+
+.widget-toggle:hover { background: rgba(255, 255, 255, 0.03); }
+
+.widget-toggle.dragging {
+    opacity: 0.5;
+    background: rgba(0, 212, 255, 0.05);
+}
+
+.widget-toggle-drag {
+    color: var(--text-dim);
+    font-size: 0.8rem;
+    cursor: grab;
+    user-select: none;
+}
+
+.widget-toggle-checkbox {
+    accent-color: var(--cyan);
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+}
+
+.widget-toggle-name {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    letter-spacing: 0.04em;
+    flex: 1;
+}
+
+.widget-toggle-arrows {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.widget-toggle-arrow {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 0.6rem;
+    padding: 0;
+    line-height: 1;
+    transition: color 0.15s;
+}
+
+.widget-toggle-arrow:hover { color: var(--cyan); }
+
+.settings-save {
+    width: 100%;
+    padding: 0.65rem;
+    background: var(--cyan-glow);
+    border: 1px solid var(--cyan-dim);
+    border-radius: var(--radius-sm);
+    color: var(--cyan);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+}
+
+.settings-save:hover {
+    background: rgba(0, 212, 255, 0.2);
+    color: var(--text-primary);
+}
+
+.settings-status {
+    font-size: 0.7rem;
+    color: var(--green);
+    text-align: center;
+    margin-top: 0.5rem;
+    min-height: 1.2em;
+}
+
+/* ===== Dashboard Layout ===== */
+.dashboard {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--spacing-lg);
+    max-width: 1600px;
+    margin-inline: auto;
+    padding: var(--spacing-md);
+    padding-block-end: calc(var(--spacing-xl) + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 640px) {
+    .dashboard {
+        grid-template-columns: repeat(2, 1fr);
+        padding: var(--spacing-lg);
+        padding-inline-end: calc(var(--spacing-lg) + 240px);
+    }
+}
+
+@media (min-width: 1100px) {
+    .dashboard {
+        grid-template-columns: repeat(3, 1fr);
+        padding: var(--spacing-xl);
+        padding-inline-end: calc(var(--spacing-xl) + 240px);
+    }
+}
+
+@media (min-width: 1500px) {
+    .dashboard {
+        grid-template-columns: repeat(4, 1fr);
+    }
+}
+
+/* ===== Header ===== */
+.dashboard-header {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding-block: var(--spacing-sm) var(--spacing-md);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--spacing-xs);
+}
+
+.dashboard-title {
+    font-size: clamp(1.4rem, 3.5vw, 2.2rem);
+    font-weight: 300;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    background: linear-gradient(135deg, var(--cyan), var(--amber));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.dashboard-subtitle {
+    font-size: 0.75rem;
+    color: var(--text-dim);
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+}
+
+.status-bar {
+    display: flex;
+    gap: var(--spacing-lg);
+    align-items: center;
+    margin-block-start: var(--spacing-sm);
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.status-pill--mode {
+    background: var(--cyan-glow);
+    border: 1px solid var(--cyan-dim);
+    color: var(--cyan);
+}
+
+.status-pill--healthy {
+    background: var(--green-dim);
+    border: 1px solid rgba(102, 255, 170, 0.4);
+    color: var(--green);
+}
+
+.status-pill--unhealthy {
+    background: var(--red-dim);
+    border: 1px solid rgba(255, 107, 107, 0.4);
+    color: var(--red);
+}
+
+.status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: pulse-dot 2s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+    0%, 100% { opacity: 1; box-shadow: 0 0 4px currentColor; }
+    50% { opacity: 0.5; box-shadow: 0 0 8px currentColor; }
+}
+
+/* ===== Glass Card ===== */
+.card {
+    background: var(--bg-card);
+    backdrop-filter: blur(20px) saturate(1.2);
+    -webkit-backdrop-filter: blur(20px) saturate(1.2);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-lg);
+    padding: var(--spacing-lg);
+    transition: background 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+    position: relative;
+    overflow: hidden;
+    min-height: 0;
+}
+
+.card:hover {
+    background: var(--bg-card-hover);
+    border-color: var(--border-glow);
+    box-shadow: 0 0 24px rgba(0, 212, 255, 0.08), inset 0 0 24px rgba(0, 212, 255, 0.03);
+    transform: translateY(-1px);
+    z-index: 300;
+}
+
+#brainStatusCard {
+    border-color: rgba(0, 212, 255, 0.1);
+    animation: card-glow 6s ease-in-out infinite;
+}
+
+@keyframes card-glow {
+    0%, 100% { box-shadow: 0 0 0 rgba(0, 212, 255, 0); }
+    50% { box-shadow: 0 0 16px rgba(0, 212, 255, 0.04); }
+}
+
+.card--wide { grid-column: span 2; }
+.card--tall { grid-row: span 2; }
+.card--hidden { display: none !important; }
+
+@media (max-width: 639px) {
+    .card--wide { grid-column: span 1; }
+    .dashboard { padding-inline-end: var(--spacing-md); }
+}
+
+.card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-block-end: var(--spacing-md);
+    gap: var(--spacing-sm);
+}
+
+.card-title {
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.card-indicator {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.card-indicator--on { background: var(--green); box-shadow: 0 0 8px var(--green-dim); }
+.card-indicator--off { background: var(--red); box-shadow: 0 0 8px var(--red-dim); }
+.card-indicator--warn { background: var(--amber); box-shadow: 0 0 8px var(--amber-dim); }
+
+/* ===== Brain Status ===== */
+.brain-mode {
+    font-size: 1.8rem;
+    font-weight: 300;
+    color: var(--cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+}
+
+.brain-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--spacing-sm);
+    margin-block-start: var(--spacing-md);
+}
+
+.brain-stat { text-align: center; }
+
+.brain-stat-value {
+    font-size: 1.5rem;
+    font-weight: 600;
+    font-family: var(--font-mono);
+}
+
+.brain-stat-label {
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-block-start: var(--spacing-xs);
+}
+
+/* ===== Emotion Bars ===== */
+.emotion-bars { display: flex; flex-direction: column; gap: 0.6rem; }
+
+.emotion-row {
+    display: grid;
+    grid-template-columns: 5.5rem 1fr 2.5rem;
+    align-items: center;
+    gap: var(--spacing-sm);
+    min-height: 28px;
+}
+
+.emotion-label {
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    text-align: right;
+}
+
+.emotion-track {
+    height: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border-radius: 6px;
+    overflow: hidden;
+    position: relative;
+}
+
+.emotion-fill {
+    height: 100%;
+    border-radius: 6px;
+    transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+}
+
+.emotion-fill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 60%, rgba(255, 255, 255, 0.15));
+    border-radius: inherit;
+}
+
+.emotion-value {
+    font-size: 0.7rem;
+    font-family: var(--font-mono);
+    color: var(--text-secondary);
+    text-align: right;
+}
+
+.emotion-description {
+    font-size: 0.85rem;
+    color: var(--cyan);
+    font-style: italic;
+    text-align: center;
+    padding-block-end: var(--spacing-sm);
+    letter-spacing: 0.03em;
+}
+
+.emotion-fill--valence { background: linear-gradient(90deg, #ff6b6b, #66ffaa); }
+.emotion-fill--arousal { background: linear-gradient(90deg, #4fc3f7, #ff6b6b); }
+.emotion-fill--curiosity { background: linear-gradient(90deg, #1a1a2e, var(--cyan)); }
+.emotion-fill--warmth { background: linear-gradient(90deg, #1a1a2e, var(--amber)); }
+.emotion-fill--desire { background: linear-gradient(90deg, #1a1a2e, var(--magenta)); }
+.emotion-fill--creativity { background: linear-gradient(90deg, #1a1a2e, #a78bfa); }
+
+/* ===== Region Grid ===== */
+.region-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: var(--spacing-sm);
+}
+
+.region-cell {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-sm);
+    padding: var(--spacing-sm) var(--spacing-md);
+    text-align: center;
+    transition: border-color 0.2s;
+}
+
+.region-cell--healthy { border-left: 3px solid var(--green); }
+.region-cell--unhealthy { border-left: 3px solid var(--red); }
+
+.region-name {
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-primary);
+    margin-block-end: var(--spacing-xs);
+}
+
+.region-name a { color: inherit; text-decoration: none; transition: color 0.15s; }
+.region-name a:hover { color: var(--cyan); text-decoration: none; }
+
+.region-meta {
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+}
+
+/* ===== Feed / List Widgets ===== */
+.feed {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    max-height: 320px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-glass) transparent;
+}
+
+.feed::-webkit-scrollbar { width: 4px; }
+.feed::-webkit-scrollbar-thumb { background: var(--border-glass); border-radius: 2px; }
+
+.feed-item {
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: var(--radius-sm);
+    border-left: 2px solid var(--border-glass);
+    transition: background 0.15s;
+}
+
+.feed-item:hover { background: rgba(255, 255, 255, 0.04); }
+
+.feed-item-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    margin-block-end: var(--spacing-xs);
+}
+
+.feed-badge {
+    display: inline-flex;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.6rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    background: var(--cyan-glow);
+    color: var(--cyan);
+    border: 1px solid var(--cyan-dim);
+}
+
+.feed-badge--inbound { background: var(--green-dim); color: var(--green); border-color: rgba(102, 255, 170, 0.3); }
+.feed-badge--outbound { background: var(--magenta-dim); color: var(--magenta); border-color: rgba(224, 64, 251, 0.3); }
+.feed-badge--escalation { background: var(--red-dim); color: var(--red); border-color: rgba(255, 107, 107, 0.3); }
+
+.feed-time {
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    flex-shrink: 0;
+}
+
+.feed-text {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
+    word-break: break-word;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+}
+
+/* Region-specific badge colors */
+.feed-badge--amygdala { background: var(--magenta-dim); color: var(--magenta); border-color: rgba(224, 64, 251, 0.3); }
+.feed-badge--sensory { background: var(--cyan-glow); color: var(--cyan); border-color: var(--cyan-dim); }
+.feed-badge--social_cortex { background: var(--amber-dim); color: var(--amber); border-color: rgba(212, 163, 115, 0.3); }
+.feed-badge--thalamus { background: var(--red-dim); color: var(--red); border-color: rgba(255, 107, 107, 0.3); }
+.feed-badge--hippocampus { background: rgba(167, 139, 250, 0.2); color: #a78bfa; border-color: rgba(167, 139, 250, 0.3); }
+.feed-badge--metacognition { background: var(--green-dim); color: var(--green); border-color: rgba(102, 255, 170, 0.3); }
+.feed-badge--temporal_cortex { background: rgba(79, 195, 247, 0.2); color: #4fc3f7; border-color: rgba(79, 195, 247, 0.3); }
+
+/* ===== Pulse Status ===== */
+.pulse-stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md); }
+
+.pulse-stat {
+    text-align: center;
+    padding: var(--spacing-sm);
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: var(--radius-sm);
+}
+
+.pulse-stat-value {
+    font-size: 1.2rem;
+    font-weight: 600;
+    font-family: var(--font-mono);
+    color: var(--text-primary);
+}
+
+.pulse-stat-label {
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-block-start: var(--spacing-xs);
+}
+
+/* ===== Session History ===== */
+.session-item {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: var(--spacing-sm);
+    align-items: center;
+    padding: var(--spacing-sm);
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: var(--radius-sm);
+}
+
+.session-type {
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    background: var(--amber-dim);
+    color: var(--amber);
+}
+
+.session-model {
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.session-tokens {
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+}
+
+/* ===== Empty State ===== */
+.empty-state {
+    text-align: center;
+    padding: var(--spacing-xl);
+    color: var(--text-dim);
+    font-size: 0.8rem;
+    font-style: italic;
+}
+
+/* ===== Refresh Indicator ===== */
+.refresh-indicator {
+    position: fixed;
+    top: var(--spacing-sm);
+    right: var(--spacing-sm);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--cyan);
+    opacity: 0;
+    transition: opacity 0.2s;
+    z-index: 100;
+}
+
+.refresh-indicator--active {
+    opacity: 1;
+    animation: pulse-dot 0.5s ease-in-out;
+}
+
+/* ===== Escalation Score Bar ===== */
+.escalation-score {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    font-size: 0.7rem;
+    font-family: var(--font-mono);
+    font-weight: 600;
+}
+
+.score-bar {
+    width: 40px;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.score-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--red);
+    transition: width 0.3s;
+}
+
+/* ===== Conversation State ===== */
+.conv-state-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.conv-state-badge--active { background: var(--green-dim); color: var(--green); border: 1px solid rgba(102, 255, 170, 0.4); }
+.conv-state-badge--idle { background: var(--amber-dim); color: var(--amber); border: 1px solid rgba(212, 163, 115, 0.4); }
+.conv-state-badge--absent { background: rgba(255, 255, 255, 0.05); color: var(--text-dim); border: 1px solid var(--border-glass); }
+
+.conv-state-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.conv-state-badge--active .conv-state-dot { animation: pulse-dot 2s ease-in-out infinite; }
+
+.conv-meta { display: flex; flex-direction: column; gap: var(--spacing-sm); margin-block-start: var(--spacing-md); }
+.conv-meta-row { display: grid; grid-template-columns: 5.5rem 1fr; align-items: center; gap: var(--spacing-sm); }
+.conv-meta-label { font-size: 0.65rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.1em; text-align: right; }
+.conv-meta-value { font-size: 0.8rem; color: var(--text-secondary); }
+.conv-meta-value--tone { color: var(--cyan); font-style: italic; }
+.conv-meta-value--topic { color: var(--text-primary); font-weight: 500; }
+.conv-meta-value--time { font-family: var(--font-mono); font-size: 0.7rem; color: var(--text-dim); }
+
+.conv-valence-indicator { display: inline-flex; align-items: center; gap: var(--spacing-xs); font-family: var(--font-mono); font-size: 0.75rem; }
+.conv-valence-indicator--positive { color: var(--green); }
+.conv-valence-indicator--negative { color: var(--red); }
+.conv-valence-indicator--neutral { color: var(--text-dim); }
+
+/* ===== Touch Targets ===== */
+@media (pointer: coarse) {
+    .feed-item { min-height: 44px; padding: var(--spacing-md); }
+    .region-cell { min-height: 44px; }
+    .session-item { min-height: 44px; }
+}
+
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="refresh-indicator" id="refreshIndicator"></div>
+
+<!-- Settings Panel -->
+<div class="settings-overlay" id="settingsOverlay"></div>
+<div class="settings-panel" id="settingsPanel">
+    <div class="settings-header">
+        <span class="settings-title">Settings</span>
+        <button class="settings-close" id="settingsClose">&times;</button>
+    </div>
+    <div class="settings-body">
+        <div class="settings-section">
+            <div class="settings-section-title">Appearance</div>
+            <div class="settings-field">
+                <label class="settings-label" for="settingsTitle">Title</label>
+                <input class="settings-input" id="settingsTitle" type="text" value="{{ prefs.title|default:'pyagentcrux' }}" maxlength="200">
+            </div>
+            <div class="settings-field">
+                <label class="settings-label" for="settingsSubtitle">Subtitle</label>
+                <input class="settings-input" id="settingsSubtitle" type="text" value="{{ prefs.subtitle|default:'neural control plane' }}" maxlength="200">
+            </div>
+        </div>
+
+        <div class="settings-section">
+            <div class="settings-section-title">Theme Colors</div>
+            <div class="settings-color-row">
+                <span class="settings-color-label">Accent</span>
+                <input class="settings-color-input" id="colorAccent" type="color" value="#00d4ff">
+                <input class="settings-color-hex" id="colorAccentHex" type="text" value="#00d4ff" maxlength="20">
+            </div>
+            <div class="settings-color-row">
+                <span class="settings-color-label">Background</span>
+                <input class="settings-color-input" id="colorBg" type="color" value="#0a0e17">
+                <input class="settings-color-hex" id="colorBgHex" type="text" value="#0a0e17" maxlength="20">
+            </div>
+            <div class="settings-color-row">
+                <span class="settings-color-label">Text</span>
+                <input class="settings-color-input" id="colorText" type="color" value="#e8eaf6">
+                <input class="settings-color-hex" id="colorTextHex" type="text" value="#e8eaf6" maxlength="20">
+            </div>
+        </div>
+
+        <div class="settings-section">
+            <div class="settings-section-title">Polling</div>
+            <div class="settings-field">
+                <label class="settings-label" for="settingsPolling">Interval (seconds)</label>
+                <input class="settings-input" id="settingsPolling" type="number" min="1" max="60" value="{{ prefs.polling_interval|default:5 }}">
+            </div>
+        </div>
+
+        <div class="settings-section">
+            <div class="settings-section-title">Widgets</div>
+            <div class="widget-toggle-list" id="widgetToggleList"></div>
+        </div>
+
+        <button class="settings-save" id="settingsSave">Save Settings</button>
+        <div class="settings-status" id="settingsStatus"></div>
+    </div>
+</div>
+
+<div class="dashboard" id="dashboardGrid">
+    <!-- Header -->
+    <header class="dashboard-header">
+        <h1 class="dashboard-title" id="dashTitle">{{ prefs.title|default:"pyagentcrux" }}</h1>
+        <p class="dashboard-subtitle" id="dashSubtitle">{{ prefs.subtitle|default:"neural control plane" }}</p>
+        <div class="status-bar" id="statusBar">
+            <span class="status-pill status-pill--mode" id="modePill">
+                <span class="status-dot"></span>
+                <span id="modeText">{{ brain_mode.mode|default:"low_op" }}</span>
+            </span>
+            {% with healthy=region_states|length %}
+            <span class="status-pill status-pill--healthy" id="healthyPill">
+                <span id="healthyCount">{{ healthy }}</span> regions
+            </span>
+            {% endwith %}
+        </div>
+    </header>
+
+    <!-- Brain Status -->
+    <div class="card" id="brainStatusCard" data-widget="brain-status" data-avatar-hover-tags="focused studious analytical">
+        <div class="card-header">
+            <span class="card-title">Brain Status</span>
+            <span class="card-indicator card-indicator--on" id="brainIndicator"></span>
+        </div>
+        <div class="brain-mode" id="brainModeDisplay">{{ brain_mode.mode|default:"low_op" }}</div>
+        <div class="brain-stats" id="brainStats">
+            <div class="brain-stat">
+                <div class="brain-stat-value" id="totalRegions">{{ region_states|length }}</div>
+                <div class="brain-stat-label">Regions</div>
+            </div>
+            <div class="brain-stat">
+                <div class="brain-stat-value" style="color: var(--green);" id="healthyRegions">{{ healthy_count }}</div>
+                <div class="brain-stat-label">Healthy</div>
+            </div>
+            <div class="brain-stat">
+                <div class="brain-stat-value" style="color: var(--red);" id="unhealthyRegions">{{ unhealthy_count }}</div>
+                <div class="brain-stat-label">Unhealthy</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Emotional State -->
+    <div class="card" id="emotionCard" data-widget="emotional-state" data-avatar-hover="__mood__">
+        <div class="card-header">
+            <span class="card-title">Emotional State</span>
+            <span class="card-indicator card-indicator--on" id="emotionIndicator"></span>
+        </div>
+        <div class="emotion-bars" id="emotionBars">
+            {% for dim in "valence,arousal,curiosity,warmth,desire,creativity"|make_list %}
+            {% endfor %}
+            <div class="empty-state" id="emotionEmpty">Awaiting amygdala data...</div>
+        </div>
+    </div>
+
+    <!-- Conversation State -->
+    <div class="card" id="conversationCard" data-widget="conversation" data-avatar-hover-tags="empathetic warm listening">
+        <div class="card-header">
+            <span class="card-title">Conversation</span>
+            <span class="conv-state-badge conv-state-badge--absent" id="convStateBadge">
+                <span class="conv-state-dot"></span>
+                <span id="convStateText">absent</span>
+            </span>
+        </div>
+        <div class="conv-meta" id="convMeta">
+            <div class="conv-meta-row">
+                <span class="conv-meta-label">Tone</span>
+                <span class="conv-meta-value conv-meta-value--tone" id="convTone">--</span>
+            </div>
+            <div class="conv-meta-row">
+                <span class="conv-meta-label">Topic</span>
+                <span class="conv-meta-value conv-meta-value--topic" id="convTopic">--</span>
+            </div>
+            <div class="conv-meta-row">
+                <span class="conv-meta-label">Intimacy</span>
+                <div style="display: flex; align-items: center; gap: var(--spacing-sm);">
+                    <div class="emotion-track" style="flex: 1;">
+                        <div class="emotion-fill emotion-fill--warmth" id="convIntimacyFill" style="width: 0%"></div>
+                    </div>
+                    <span class="emotion-value" id="convIntimacyValue">0.00</span>
+                </div>
+            </div>
+            <div class="conv-meta-row">
+                <span class="conv-meta-label">Mood</span>
+                <span class="conv-valence-indicator conv-valence-indicator--neutral" id="convValence">0.00</span>
+            </div>
+            <div class="conv-meta-row">
+                <span class="conv-meta-label">Last msg</span>
+                <span class="conv-meta-value conv-meta-value--time" id="convTimeSince">--</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Region Health -->
+    <div class="card card--wide" id="regionHealthCard" data-widget="region-health" data-avatar-hover-tags="focused monitoring analytical">
+        <div class="card-header">
+            <span class="card-title">Region Health</span>
+        </div>
+        <div class="region-grid" id="regionGrid">
+            {% for region in region_states %}
+            <div class="region-cell region-cell--{% if region.is_healthy %}healthy{% else %}unhealthy{% endif %}">
+                <div class="region-name"><a href="/regions/{{ region.region }}/">{{ region.region }}</a></div>
+                <div class="region-meta">{{ region.tick_count }} ticks</div>
+            </div>
+            {% empty %}
+            <div class="empty-state">No regions registered</div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Message Bus -->
+    <div class="card card--tall" id="messageBusCard" data-widget="message-bus" data-avatar-hover-tags="reading bookish thinking">
+        <div class="card-header">
+            <span class="card-title">Message Bus</span>
+        </div>
+        <div class="feed" id="messageFeed">
+            {% for msg in recent_messages %}
+            <div class="feed-item">
+                <div class="feed-item-header">
+                    <span class="feed-badge">{{ msg.region }}</span>
+                    <span class="feed-time">{{ msg.timestamp|floatformat:0 }}</span>
+                </div>
+                <div class="feed-text">{{ msg.content|truncatewords:30 }}</div>
+            </div>
+            {% empty %}
+            <div class="empty-state">No bus messages yet</div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Escalations -->
+    <div class="card" id="escalationCard" data-widget="escalations" data-avatar-hover-tags="excited alert urgent">
+        <div class="card-header">
+            <span class="card-title">Escalations</span>
+            <span class="card-indicator {% if active_escalations %}card-indicator--warn{% else %}card-indicator--on{% endif %}" id="escalationIndicator"></span>
+        </div>
+        <div class="feed" id="escalationFeed">
+            {% for esc in active_escalations %}
+            <div class="feed-item">
+                <div class="feed-item-header">
+                    <span class="feed-badge feed-badge--escalation">{{ esc.triggered_by }}</span>
+                    <span class="escalation-score">
+                        <span class="score-bar"><span class="score-fill" style="width: {{ esc.escalation_score|floatformat:0 }}%"></span></span>
+                        {{ esc.escalation_score|floatformat:2 }}
+                    </span>
+                </div>
+                <div class="feed-text">{{ esc.context_summary|truncatewords:20 }}</div>
+            </div>
+            {% empty %}
+            <div class="empty-state">No active escalations</div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- SMS Feed -->
+    <div class="card" id="smsCard" data-widget="sms-feed" data-avatar-hover-tags="listening casual phone">
+        <div class="card-header">
+            <span class="card-title">SMS Feed</span>
+        </div>
+        <div class="feed" id="smsFeed">
+            {% for msg in recent_sms %}
+            <div class="feed-item">
+                <div class="feed-item-header">
+                    <span class="feed-badge feed-badge--{{ msg.direction }}">{{ msg.direction }}</span>
+                    <span class="feed-time">{{ msg.created_at|timesince }} ago</span>
+                </div>
+                <div class="feed-text">{{ msg.text|truncatewords:30 }}</div>
+            </div>
+            {% empty %}
+            <div class="empty-state">No messages yet</div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Pulse Status -->
+    <div class="card" id="pulseCard" data-widget="pulse-status" data-avatar-hover-tags="calm relaxed steady">
+        <div class="card-header">
+            <span class="card-title">Pulse Status</span>
+            <span class="card-indicator {% if pulse_state.is_running %}card-indicator--on{% else %}card-indicator--off{% endif %}" id="pulseIndicator"></span>
+        </div>
+        <div class="pulse-stat-grid" id="pulseStats">
+            <div class="pulse-stat">
+                <div class="pulse-stat-value" id="pulseMode">{{ pulse_state.mode|default:"idle" }}</div>
+                <div class="pulse-stat-label">Mode</div>
+            </div>
+            <div class="pulse-stat">
+                <div class="pulse-stat-value" id="pulseSessions">{{ pulse_state.session_count|default:"0" }}</div>
+                <div class="pulse-stat-label">Sessions</div>
+            </div>
+            <div class="pulse-stat">
+                <div class="pulse-stat-value" id="pulseRunning">{% if pulse_state.is_running %}ON{% else %}OFF{% endif %}</div>
+                <div class="pulse-stat-label">Status</div>
+            </div>
+            <div class="pulse-stat">
+                <div class="pulse-stat-value" id="pulsePid">{{ pulse_state.pid|default:"-" }}</div>
+                <div class="pulse-stat-label">PID</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Session History -->
+    <div class="card" id="sessionCard" data-widget="session-history" data-avatar-hover-tags="pensive thinking reflective">
+        <div class="card-header">
+            <span class="card-title">Session History</span>
+        </div>
+        <div class="feed" id="sessionFeed">
+            {% for session in recent_sessions %}
+            <div class="session-item">
+                <span class="session-type">{{ session.session_type }}</span>
+                <span class="session-model">{{ session.model }}</span>
+                <span class="session-tokens">{{ session.token_count }} tok</span>
+            </div>
+            {% empty %}
+            <div class="empty-state">No sessions recorded</div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<!-- Dashboard JS: all dynamic content uses escapeHtml() for XSS protection -->
+<script src="/static/dashboard/dashboard.js"></script>
+{% endblock %}

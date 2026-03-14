@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#1a1a2e">
+    <meta name="color-scheme" content="dark">
+    <title>{% block title %}pyagentcrux{% endblock %}</title>
+    <style>
+        :root {
+            --bg-deep: #0a0e17;
+            --bg-surface: #1a1a2e;
+            --bg-card: rgba(22, 33, 62, 0.65);
+            --bg-card-hover: rgba(30, 42, 70, 0.8);
+            --border-glass: rgba(255, 255, 255, 0.06);
+            --border-glow: rgba(0, 212, 255, 0.15);
+
+            --cyan: #00d4ff;
+            --cyan-dim: rgba(0, 212, 255, 0.3);
+            --cyan-glow: rgba(0, 212, 255, 0.12);
+            --amber: #d4a373;
+            --amber-dim: rgba(212, 163, 115, 0.3);
+            --green: #66ffaa;
+            --green-dim: rgba(102, 255, 170, 0.3);
+            --red: #ff6b6b;
+            --red-dim: rgba(255, 107, 107, 0.3);
+            --magenta: #e040fb;
+            --magenta-dim: rgba(224, 64, 251, 0.3);
+
+            --text-primary: #e8eaf6;
+            --text-secondary: rgba(232, 234, 246, 0.55);
+            --text-dim: rgba(232, 234, 246, 0.3);
+
+            --font-body: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            --font-mono: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', monospace;
+
+            --radius-sm: 0.5rem;
+            --radius-md: 1rem;
+            --radius-lg: 1.25rem;
+
+            --spacing-xs: 0.25rem;
+            --spacing-sm: 0.5rem;
+            --spacing-md: 1rem;
+            --spacing-lg: 1.5rem;
+            --spacing-xl: 2rem;
+        }
+
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        html {
+            font-size: 16px;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        body {
+            font-family: var(--font-body);
+            background: var(--bg-deep);
+            color: var(--text-primary);
+            min-height: 100dvh;
+            overflow-x: hidden;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background:
+                radial-gradient(ellipse 80% 60% at 20% 10%, rgba(0, 212, 255, 0.04) 0%, transparent 60%),
+                radial-gradient(ellipse 60% 80% at 80% 90%, rgba(212, 163, 115, 0.03) 0%, transparent 60%),
+                radial-gradient(ellipse 50% 50% at 50% 50%, rgba(26, 26, 46, 0.4) 0%, transparent 70%);
+            z-index: -1;
+            animation: bgShift 30s ease-in-out infinite alternate;
+        }
+
+        @keyframes bgShift { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+
+        a { color: var(--cyan); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+
+        /* ===== Shared Navigation Bar ===== */
+        .nav {
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+            padding: 0.75rem 1.5rem;
+            background: var(--bg-card);
+            backdrop-filter: blur(20px) saturate(1.2);
+            -webkit-backdrop-filter: blur(20px) saturate(1.2);
+            border-bottom: 1px solid var(--border-glass);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .nav-brand {
+            font-size: 1rem;
+            font-weight: 600;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            background: linear-gradient(135deg, var(--cyan), var(--amber));
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-decoration: none;
+        }
+
+        .nav-brand:hover { text-decoration: none; }
+
+        .nav-links {
+            display: flex;
+            gap: 0.25rem;
+            align-items: center;
+            margin-left: auto;
+        }
+
+        .nav-link {
+            font-size: 0.75rem;
+            font-weight: 500;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            text-decoration: none;
+            padding: 0.4rem 0.75rem;
+            border-radius: var(--radius-sm);
+            transition: color 0.2s, background 0.2s;
+        }
+
+        .nav-link:hover {
+            color: var(--text-primary);
+            background: rgba(255, 255, 255, 0.05);
+            text-decoration: none;
+        }
+
+        .nav-link--active {
+            color: var(--cyan);
+            background: var(--cyan-glow);
+        }
+
+        /* Nav dropdowns */
+        .nav-dropdown {
+            position: relative;
+        }
+
+        .nav-dropdown-menu {
+            display: none;
+            position: absolute;
+            top: 100%;
+            right: 0;
+            margin-top: 0.25rem;
+            background: var(--bg-card);
+            backdrop-filter: blur(20px) saturate(1.2);
+            -webkit-backdrop-filter: blur(20px) saturate(1.2);
+            border: 1px solid var(--border-glass);
+            border-radius: var(--radius-sm);
+            min-width: 180px;
+            padding: 0.25rem;
+            z-index: 200;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        }
+
+        .nav-dropdown:hover .nav-dropdown-menu,
+        .nav-dropdown-menu:hover {
+            display: block;
+        }
+
+        .nav-dropdown-item {
+            display: block;
+            padding: 0.4rem 0.75rem;
+            font-size: 0.7rem;
+            font-weight: 500;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            text-decoration: none;
+            border-radius: var(--radius-sm);
+            transition: color 0.15s, background 0.15s;
+        }
+
+        .nav-dropdown-item:hover {
+            color: var(--text-primary);
+            background: rgba(255, 255, 255, 0.05);
+            text-decoration: none;
+        }
+
+        .nav-dropdown-divider {
+            height: 1px;
+            background: var(--border-glass);
+            margin: 0.25rem 0.5rem;
+        }
+
+        .nav-dropdown-label {
+            display: block;
+            padding: 0.35rem 0.75rem 0.15rem;
+            font-size: 0.6rem;
+            font-weight: 600;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: var(--text-dim);
+        }
+
+        /* Status dot for ecosystem items */
+        .nav-status-dot {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            margin-right: 0.4rem;
+            vertical-align: middle;
+        }
+
+        .nav-status-dot--ok { background: var(--green); box-shadow: 0 0 4px var(--green-dim); }
+        .nav-status-dot--warn { background: var(--amber); box-shadow: 0 0 4px var(--amber-dim); }
+        .nav-status-dot--err { background: var(--red); box-shadow: 0 0 4px var(--red-dim); }
+        .nav-status-dot--off { background: var(--text-dim); }
+
+        /* ===== Standing Avatar — global, all pages ===== */
+        .agent-avatar {
+            position: fixed;
+            right: 0;
+            bottom: 0;
+            z-index: 200;
+            display: flex;
+            align-items: flex-end;
+            justify-content: flex-end;
+            pointer-events: none;
+            --aura-color: rgba(0, 212, 255, 0.15);
+            --aura-color-strong: rgba(0, 212, 255, 0.25);
+            --aura-color-soft: rgba(0, 212, 255, 0.06);
+            --breathing-duration: 4s;
+            --glow-duration: 3s;
+        }
+        .agent-avatar__img {
+            height: 80vh;
+            width: auto;
+            display: block;
+            pointer-events: auto;
+            cursor: pointer;
+            filter: drop-shadow(0 0 12px var(--aura-color)) drop-shadow(0 0 30px var(--aura-color-soft));
+            transition: filter 0.8s ease, opacity 0.35s ease;
+            animation: avatar-breathe var(--breathing-duration) ease-in-out infinite,
+                       avatar-glow var(--glow-duration) ease-in-out infinite;
+            transform-origin: bottom right;
+            will-change: transform, filter;
+        }
+        .agent-avatar__img:hover {
+            filter: drop-shadow(0 0 20px var(--aura-color-strong)) drop-shadow(0 0 40px var(--aura-color));
+        }
+        @keyframes avatar-breathe {
+            0%, 100% { transform: scaleY(1) scaleX(1); }
+            50% { transform: scaleY(1.008) scaleX(1.003); }
+        }
+        @keyframes avatar-glow {
+            0%, 100% { filter: drop-shadow(0 0 12px var(--aura-color)) drop-shadow(0 0 30px var(--aura-color-soft)); }
+            50% { filter: drop-shadow(0 0 18px var(--aura-color-strong)) drop-shadow(0 0 40px var(--aura-color)); }
+        }
+        .agent-avatar__img--transitioning {
+            animation: avatar-change-burst 0.8s ease-out forwards,
+                       avatar-breathe var(--breathing-duration) ease-in-out infinite;
+        }
+        @keyframes avatar-change-burst {
+            0% { opacity: 0; filter: drop-shadow(0 0 40px var(--aura-color-strong)) drop-shadow(0 0 60px var(--aura-color)); }
+            40% { opacity: 1; filter: drop-shadow(0 0 30px var(--aura-color-strong)) drop-shadow(0 0 50px var(--aura-color)); }
+            100% { opacity: 1; filter: drop-shadow(0 0 12px var(--aura-color)) drop-shadow(0 0 30px var(--aura-color-soft)); }
+        }
+        .agent-avatar__particles {
+            position: absolute;
+            bottom: 0;
+            right: 0;
+            pointer-events: none;
+            z-index: -1;
+        }
+        .agent-avatar__tooltip {
+            position: absolute;
+            bottom: 40%;
+            right: calc(100% + 8px);
+            transform: translateX(8px);
+            background: var(--bg-card);
+            backdrop-filter: blur(20px) saturate(1.2);
+            border: 1px solid var(--border-glass);
+            border-radius: var(--radius-md);
+            padding: var(--spacing-sm) var(--spacing-md);
+            min-width: 160px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+            text-align: center;
+            white-space: nowrap;
+        }
+        .agent-avatar__img:hover ~ .agent-avatar__tooltip {
+            opacity: 1;
+            transform: translateX(0);
+            pointer-events: auto;
+        }
+        .agent-avatar__mood { font-size: 0.75rem; color: var(--text-primary); font-weight: 500; }
+        .agent-avatar__mood-detail { font-size: 0.6rem; color: var(--text-dim); font-family: var(--font-mono); margin-block-start: var(--spacing-xs); }
+        @media (prefers-reduced-motion: reduce) {
+            .agent-avatar__img { animation: none; }
+            .agent-avatar__img--transitioning { animation: none; }
+            .agent-avatar__particles { display: none; }
+        }
+        @media (max-width: 639px) {
+            .agent-avatar__img { height: 40vh; }
+        }
+
+        /* Settings gear button */
+        .nav-settings-btn {
+            background: none;
+            border: 1px solid var(--border-glass);
+            border-radius: var(--radius-sm);
+            color: var(--text-secondary);
+            cursor: pointer;
+            padding: 0.35rem 0.5rem;
+            font-size: 0.9rem;
+            line-height: 1;
+            transition: color 0.2s, background 0.2s, border-color 0.2s;
+        }
+
+        .nav-settings-btn:hover {
+            color: var(--cyan);
+            background: var(--cyan-glow);
+            border-color: var(--cyan-dim);
+        }
+
+        /* Hamburger button — only show on mobile */
+        .nav-hamburger {
+            display: none;
+            background: none;
+            border: 1px solid var(--border-glass);
+            border-radius: var(--radius-sm);
+            color: var(--text-secondary);
+            cursor: pointer;
+            padding: 0.4rem 0.6rem;
+            font-size: 1.1rem;
+            line-height: 1;
+            margin-left: auto;
+            transition: color 0.2s, background 0.2s;
+        }
+        .nav-hamburger:hover {
+            color: var(--cyan);
+            background: var(--cyan-glow);
+        }
+
+        @media (max-width: 767px) {
+            .nav-hamburger { display: flex; align-items: center; }
+            .nav-links {
+                display: none;
+                position: fixed;
+                inset: 0;
+                top: 0;
+                z-index: 999;
+                flex-direction: column;
+                gap: 0;
+                margin-left: 0;
+                background: var(--bg-surface);
+                padding: 1rem;
+                overflow-y: auto;
+            }
+            .nav-links--open { display: flex !important; }
+            .nav-links-header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 0.5rem 0 1rem;
+                border-bottom: 1px solid var(--border-glass);
+                margin-bottom: 0.5rem;
+            }
+            .nav-links-title {
+                font-size: 0.75rem;
+                font-weight: 600;
+                letter-spacing: 0.1em;
+                text-transform: uppercase;
+                color: var(--text-dim);
+            }
+            .nav-links-close {
+                background: none;
+                border: 1px solid var(--border-glass);
+                border-radius: var(--radius-sm);
+                color: var(--text-secondary);
+                cursor: pointer;
+                padding: 0.35rem 0.6rem;
+                font-size: 1rem;
+                line-height: 1;
+            }
+            /* Make nav links full-width on mobile */
+            .nav-link {
+                padding: 0.75rem 1rem;
+                font-size: 0.875rem;
+                border-radius: var(--radius-sm);
+                width: 100%;
+            }
+            /* Dropdowns become flat lists on mobile */
+            .nav-dropdown { width: 100%; }
+            .nav-dropdown-menu {
+                position: static;
+                display: block;
+                background: none;
+                backdrop-filter: none;
+                border: none;
+                box-shadow: none;
+                padding: 0 0 0 1rem;
+                min-width: unset;
+            }
+            .nav-dropdown:hover .nav-dropdown-menu { display: block; }
+        }
+        @media (min-width: 768px) {
+            .nav-hamburger { display: none; }
+            .nav-links { display: flex !important; }
+            .nav-links-header { display: none; }
+        }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    {% block nav %}
+    <nav class="nav" id="mainNav">
+        <a href="/" class="nav-brand">pyagentcrux</a>
+        <button class="nav-hamburger" id="navHamburger" aria-label="Open menu">&#9776;</button>
+        <div class="nav-links">
+            <div class="nav-links-header">
+                <span class="nav-links-title">Navigation</span>
+                <button class="nav-links-close" id="navClose" aria-label="Close menu">&times;</button>
+            </div>
+            <a href="/" class="nav-link {% block nav_dashboard %}{% endblock %}">Dashboard</a>
+            <a href="/call/" class="nav-link {% block nav_call %}{% endblock %}">Voice</a>
+            <a href="/chat/" class="nav-link {% block nav_chat %}{% endblock %}">Chat</a>
+            <a href="/timeline/" class="nav-link {% block nav_timeline %}{% endblock %}">Timeline</a>
+            <a href="/gallery/" class="nav-link {% block nav_gallery %}{% endblock %}">Gallery</a>
+            <a href="/projects/" class="nav-link {% block nav_projects %}{% endblock %}">Projects</a>
+            <div class="nav-dropdown">
+                <a href="#" class="nav-link" onclick="return false;">Regions &#9662;</a>
+                <div class="nav-dropdown-menu" id="regionDropdown">
+                    <span class="nav-dropdown-item" style="color: var(--text-dim);">Loading...</span>
+                </div>
+            </div>
+            <div class="nav-dropdown">
+                <a href="#" class="nav-link" onclick="return false;">Ecosystem &#9662;</a>
+                <div class="nav-dropdown-menu" id="ecosystemDropdown">
+                    <span class="nav-dropdown-label">Services</span>
+                    <a href="/ecosystem/" class="nav-dropdown-item">
+                        <span class="nav-status-dot nav-status-dot--off" id="ecoStatusPulse"></span>Pulse Daemon
+                    </a>
+                    <a href="/ecosystem/#brain" class="nav-dropdown-item">
+                        <span class="nav-status-dot nav-status-dot--off" id="ecoStatusBrain"></span>Brain Engine
+                    </a>
+                    <a href="/ecosystem/#sms" class="nav-dropdown-item">
+                        <span class="nav-status-dot nav-status-dot--off" id="ecoStatusSms"></span>SMS Gateway
+                    </a>
+                    <div class="nav-dropdown-divider"></div>
+                    <span class="nav-dropdown-label">Tools</span>
+                    <a href="/ecosystem/#kb" class="nav-dropdown-item">KB Server</a>
+                    <a href="/ecosystem/#sessions" class="nav-dropdown-item">Sessions</a>
+                </div>
+            </div>
+            {% block nav_extra %}{% endblock %}
+        </div>
+    </nav>
+    {% endblock %}
+    {% block content %}{% endblock %}
+    <script>
+    /* Populate nav dropdowns via API on all pages */
+    (function() {
+        function loadRegions() {
+            fetch('/api/dashboard/brain/')
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    var dd = document.getElementById('regionDropdown');
+                    if (!dd || !data.regions) return;
+                    dd.textContent = '';
+                    if (data.regions.length === 0) {
+                        var empty = document.createElement('span');
+                        empty.className = 'nav-dropdown-item';
+                        empty.style.color = 'var(--text-dim)';
+                        empty.textContent = 'No regions';
+                        dd.appendChild(empty);
+                        return;
+                    }
+                    data.regions.forEach(function(r) {
+                        var a = document.createElement('a');
+                        a.href = '/regions/' + encodeURIComponent(r.region) + '/';
+                        a.className = 'nav-dropdown-item';
+                        var dot = document.createElement('span');
+                        dot.className = 'nav-status-dot nav-status-dot--' + (r.is_healthy ? 'ok' : 'err');
+                        a.appendChild(dot);
+                        a.appendChild(document.createTextNode(r.region));
+                        dd.appendChild(a);
+                    });
+                })
+                .catch(function() {});
+        }
+
+        function loadEcosystemStatus() {
+            Promise.allSettled([
+                fetch('/api/dashboard/pulse/').then(function(r) { return r.json(); }),
+                fetch('/api/dashboard/brain/').then(function(r) { return r.json(); }),
+                fetch('/api/dashboard/sms/?limit=1').then(function(r) { return r.json(); }),
+            ]).then(function(results) {
+                var pulse = results[0];
+                var brain = results[1];
+                var sms = results[2];
+
+                var pulseDot = document.getElementById('ecoStatusPulse');
+                var brainDot = document.getElementById('ecoStatusBrain');
+                var smsDot = document.getElementById('ecoStatusSms');
+
+                if (pulseDot && pulse.status === 'fulfilled') {
+                    pulseDot.className = 'nav-status-dot nav-status-dot--' + (pulse.value.is_running ? 'ok' : 'off');
+                }
+                if (brainDot && brain.status === 'fulfilled') {
+                    var allHealthy = brain.value.unhealthy_count === 0 && brain.value.total_regions > 0;
+                    var someHealthy = brain.value.healthy_count > 0;
+                    brainDot.className = 'nav-status-dot nav-status-dot--' + (allHealthy ? 'ok' : someHealthy ? 'warn' : 'err');
+                }
+                if (smsDot && sms.status === 'fulfilled') {
+                    smsDot.className = 'nav-status-dot nav-status-dot--' + (sms.value.messages && sms.value.messages.length > 0 ? 'ok' : 'off');
+                }
+            });
+        }
+
+        loadRegions();
+        loadEcosystemStatus();
+    })();
+    </script>
+    <!-- Standing Avatar — persistent across all pages -->
+    <div class="agent-avatar" id="agentAvatar">
+        <canvas class="agent-avatar__particles" id="avatarParticles" width="240" height="700" aria-hidden="true"></canvas>
+        <img class="agent-avatar__img" id="avatarImg"
+             src="/avatar/01_standing_neutral.png"
+             alt="Agent" draggable="false">
+        <div class="agent-avatar__tooltip">
+            <div class="agent-avatar__mood" id="avatarMood">neutral</div>
+            <div class="agent-avatar__mood-detail" id="avatarDetail"></div>
+        </div>
+    </div>
+    <script src="/static/dashboard/avatar-anim.js"></script>
+    <script>
+    /* Mobile hamburger nav */
+    (function() {
+        var hamburger = document.getElementById('navHamburger');
+        var navLinks = document.querySelector('.nav-links');
+        var closeBtn = document.getElementById('navClose');
+        if (!hamburger || !navLinks) return;
+
+        hamburger.addEventListener('click', function() {
+            navLinks.classList.add('nav-links--open');
+            document.body.style.overflow = 'hidden';
+        });
+        function closeNav() {
+            navLinks.classList.remove('nav-links--open');
+            document.body.style.overflow = '';
+        }
+        if (closeBtn) closeBtn.addEventListener('click', closeNav);
+        // Close on nav link click (navigate away)
+        navLinks.querySelectorAll('a').forEach(function(a) {
+            a.addEventListener('click', function() {
+                if (window.innerWidth < 768) closeNav();
+            });
+        });
+    })();
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

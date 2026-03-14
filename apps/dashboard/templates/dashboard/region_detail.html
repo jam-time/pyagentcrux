@@ -1,0 +1,200 @@
+{% extends "dashboard/base.html" %}
+
+{% block title %}{{ region_name }} - pyagentcrux{% endblock %}
+
+{% block extra_css %}
+<style>
+.region-page { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+.region-header { margin-bottom: 2rem; }
+.region-title { font-size: 1.8rem; font-weight: 300; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cyan); margin-bottom: 0.25rem; }
+.region-status { font-size: 0.8rem; color: var(--text-dim); }
+.region-status--healthy { color: var(--green); }
+.region-status--unhealthy { color: var(--red); }
+.region-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem; }
+@media (max-width: 768px) { .region-grid { grid-template-columns: 1fr; } }
+.card { background: var(--bg-card); backdrop-filter: blur(20px) saturate(1.2); -webkit-backdrop-filter: blur(20px) saturate(1.2); border: 1px solid var(--border-glass); border-radius: var(--radius-lg); padding: 1.5rem; }
+.card-title { font-size: 0.8rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 1rem; }
+.stat-row { display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border-glass); }
+.stat-row:last-child { border-bottom: none; }
+.stat-label { font-size: 0.75rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.06em; }
+.stat-value { font-size: 0.85rem; font-family: var(--font-mono); color: var(--text-primary); }
+.state-table { width: 100%; border-collapse: collapse; }
+.state-table td { padding: 0.4rem 0.6rem; font-size: 0.75rem; border-bottom: 1px solid var(--border-glass); vertical-align: top; }
+.state-table tr:last-child td { border-bottom: none; }
+.state-table .state-key { color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.7rem; white-space: nowrap; width: 1%; padding-right: 1.5rem; }
+.state-table .state-val { font-family: var(--font-mono); color: var(--text-primary); word-break: break-word; }
+.state-table .state-val--num { color: var(--cyan); }
+.state-table .state-val--bool-true { color: var(--green); }
+.state-table .state-val--bool-false { color: var(--red); }
+.state-nested { margin-left: 0.5rem; padding-left: 0.75rem; border-left: 1px solid var(--border-glass); }
+.state-nested-label { font-size: 0.65rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.25rem; padding-top: 0.25rem; }
+.state-empty { padding: 1rem; text-align: center; color: var(--text-dim); font-size: 0.75rem; font-style: italic; }
+.feed { display: flex; flex-direction: column; gap: 0.5rem; max-height: 500px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-glass) transparent; }
+.feed-item { padding: 0.5rem 0.75rem; background: rgba(255, 255, 255, 0.02); border-radius: var(--radius-sm); border-left: 2px solid var(--cyan-dim); }
+.feed-time { font-size: 0.6rem; color: var(--text-dim); font-family: var(--font-mono); }
+.feed-text { font-size: 0.75rem; color: var(--text-secondary); line-height: 1.4; margin-top: 0.25rem; word-break: break-word; }
+.feed-score { font-size: 0.65rem; font-family: var(--font-mono); color: var(--amber); }
+.empty-state { text-align: center; padding: 2rem; color: var(--text-dim); font-size: 0.8rem; font-style: italic; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="region-page">
+    <div class="region-header">
+        <h1 class="region-title">{{ region_name }}</h1>
+        {% if region_state %}
+        <p class="region-status region-status--{% if region_state.is_healthy %}healthy{% else %}unhealthy{% endif %}">
+            {% if region_state.is_healthy %}Healthy{% else %}Unhealthy{% endif %}
+            &middot; {{ region_state.tick_count }} ticks
+            &middot; {{ region_state.error_count }} errors
+        </p>
+        {% else %}
+        <p class="region-status">Region not found</p>
+        {% endif %}
+    </div>
+
+    {% if region_state %}
+    <div class="region-grid">
+        <div class="card">
+            <div class="card-title">Statistics</div>
+            <div class="stat-row">
+                <span class="stat-label">Status</span>
+                <span class="stat-value">{% if region_state.is_healthy %}Healthy{% else %}Unhealthy{% endif %}</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">Tick Count</span>
+                <span class="stat-value">{{ region_state.tick_count }}</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">Error Count</span>
+                <span class="stat-value">{{ region_state.error_count }}</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">Last Tick</span>
+                <span class="stat-value">{{ region_state.last_tick|default:"never" }}</span>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-title">Current State</div>
+            <div id="stateContainer"></div>
+            {{ region_state.state|json_script:"stateData" }}
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="card">
+        <div class="card-title">Recent Bus Messages</div>
+        <div class="feed">
+            {% for msg in recent_messages %}
+            <div class="feed-item">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span class="feed-time" data-ts="{{ msg.timestamp }}">{{ msg.timestamp }}</span>
+                    {% if msg.escalation_score %}
+                    <span class="feed-score">{{ msg.escalation_score|floatformat:2 }}</span>
+                    {% endif %}
+                </div>
+                <div class="feed-text">{{ msg.content|truncatewords:50 }}</div>
+            </div>
+            {% empty %}
+            <div class="empty-state">No bus messages from this region</div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    /* -- Relative time formatter -- */
+    function relativeTime(unixTs) {
+        const diff = (Date.now() / 1000) - unixTs;
+        if (diff < 0) return 'just now';
+        if (diff < 60) return Math.floor(diff) + 's ago';
+        if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+        if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+        if (diff < 604800) return Math.floor(diff / 86400) + 'd ago';
+        const d = new Date(unixTs * 1000);
+        return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    }
+
+    document.querySelectorAll('[data-ts]').forEach(function(el) {
+        const ts = parseFloat(el.getAttribute('data-ts'));
+        if (!isNaN(ts)) {
+            el.textContent = relativeTime(ts);
+            el.title = new Date(ts * 1000).toLocaleString();
+        }
+    });
+
+    /* -- State key-value table renderer -- */
+    function renderState(obj, container) {
+        if (obj === null || obj === undefined || (typeof obj === 'object' && Object.keys(obj).length === 0)) {
+            const empty = document.createElement('div');
+            empty.className = 'state-empty';
+            empty.textContent = 'No state data';
+            container.appendChild(empty);
+            return;
+        }
+        container.appendChild(buildTable(obj));
+    }
+
+    function buildTable(obj) {
+        const table = document.createElement('table');
+        table.className = 'state-table';
+        const tbody = document.createElement('tbody');
+        Object.entries(obj).forEach(function(pair) {
+            const key = pair[0];
+            const val = pair[1];
+            const tr = document.createElement('tr');
+            const tdKey = document.createElement('td');
+            tdKey.className = 'state-key';
+            tdKey.textContent = key.replace(/_/g, ' ');
+            tr.appendChild(tdKey);
+
+            const tdVal = document.createElement('td');
+            if (val !== null && typeof val === 'object' && !Array.isArray(val)) {
+                const nested = document.createElement('div');
+                nested.className = 'state-nested';
+                nested.appendChild(buildTable(val));
+                tdVal.appendChild(nested);
+            } else if (Array.isArray(val)) {
+                tdVal.className = 'state-val';
+                tdVal.textContent = JSON.stringify(val);
+            } else {
+                tdVal.className = 'state-val';
+                if (typeof val === 'number') {
+                    tdVal.classList.add('state-val--num');
+                    tdVal.textContent = Number.isInteger(val) ? val : val.toFixed(4);
+                } else if (typeof val === 'boolean') {
+                    tdVal.classList.add(val ? 'state-val--bool-true' : 'state-val--bool-false');
+                    tdVal.textContent = val ? 'true' : 'false';
+                } else if (val === null || val === undefined) {
+                    tdVal.style.color = 'var(--text-dim)';
+                    tdVal.textContent = 'null';
+                } else {
+                    tdVal.textContent = String(val);
+                }
+            }
+            tr.appendChild(tdVal);
+            tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        return table;
+    }
+
+    var stateContainer = document.getElementById('stateContainer');
+    var stateScript = document.getElementById('stateData');
+    if (stateContainer && stateScript) {
+        try {
+            var rawState = JSON.parse(stateScript.textContent);
+            renderState(rawState, stateContainer);
+        } catch(e) {
+            var fallback = document.createElement('div');
+            fallback.className = 'state-empty';
+            fallback.textContent = 'Could not parse state';
+            stateContainer.appendChild(fallback);
+        }
+    }
+})();
+</script>
+{% endblock %}

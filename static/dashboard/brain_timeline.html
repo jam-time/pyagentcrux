@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Brain Timeline</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+/* ===== DESIGN TOKENS ===== */
+:root {
+  --bg: #0f0a1a;
+  --surface: #1a1128;
+  --panel: #1e1433;
+  --panel-hover: #2a1d45;
+  --accent: #7C3AED;
+  --accent-soft: rgba(124, 58, 237, 0.15);
+  --accent-glow: rgba(124, 58, 237, 0.3);
+  --text: #e8e0f0;
+  --text-muted: #9b8fb8;
+  --text-dim: #6b5f82;
+  --border: rgba(124, 58, 237, 0.2);
+  --font-body: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Cascadia Code', 'Fira Code', monospace;
+  --radius: 0.625rem;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--font-body);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100dvh;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 80% 50% at 20% 20%, rgba(124, 58, 237, 0.06) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 40% at 80% 80%, rgba(168, 85, 247, 0.04) 0%, transparent 50%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ===== LAYOUT ===== */
+.container {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 1.5rem;
+  position: relative;
+  z-index: 1;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 0 1.5rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1.5rem;
+}
+
+header h1 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  background: linear-gradient(135deg, #c084fc, #7c3aed, #4fc3f7);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+header .meta {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+}
+
+/* ===== TOP ROW: CHART + SIDEBAR ===== */
+.top-row {
+  display: grid;
+  grid-template-columns: 1fr 280px;
+  gap: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+@media (max-width: 960px) {
+  .top-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ===== PANELS ===== */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+}
+
+.panel h2 {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  margin-bottom: 1rem;
+  font-weight: 500;
+}
+
+/* ===== EMOTIONAL TIMELINE CHART ===== */
+.chart-wrap {
+  position: relative;
+  height: 320px;
+}
+
+.chart-wrap canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* ===== LEGEND ===== */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.legend-item:hover {
+  opacity: 0.7;
+}
+
+.legend-item.hidden {
+  opacity: 0.3;
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* ===== SIDEBAR: CURRENT STATE ===== */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.bar-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.bar-label {
+  width: 70px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-transform: capitalize;
+  text-align: right;
+  font-family: var(--font-mono);
+}
+
+.bar-track {
+  flex: 1;
+  height: 14px;
+  background: rgba(255,255,255,0.04);
+  border-radius: 7px;
+  overflow: hidden;
+  position: relative;
+}
+
+.bar-fill {
+  height: 100%;
+  border-radius: 7px;
+  transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+}
+
+.bar-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 7px;
+  background: linear-gradient(90deg, transparent 60%, rgba(255,255,255,0.15));
+}
+
+.bar-value {
+  width: 36px;
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+}
+
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid rgba(124, 58, 237, 0.08);
+}
+
+.stat-row:last-child { border-bottom: none; }
+
+.stat-label {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+
+.stat-value {
+  font-size: 0.8rem;
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+
+.state-badge {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 1rem;
+  font-size: 0.72rem;
+  font-weight: 500;
+  text-transform: capitalize;
+}
+
+.state-active { background: rgba(102, 187, 106, 0.2); color: #66bb6a; }
+.state-idle { background: rgba(255, 183, 77, 0.2); color: #ffb74d; }
+.state-absent { background: rgba(120, 100, 140, 0.2); color: #78648c; }
+
+/* ===== CONVERSATION BAND ===== */
+.conv-band-container {
+  margin-bottom: 1.5rem;
+}
+
+.conv-band {
+  display: flex;
+  height: 36px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(255,255,255,0.02);
+  position: relative;
+}
+
+.conv-segment {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2px;
+  transition: opacity 0.2s;
+  overflow: hidden;
+}
+
+.conv-segment .tone-label {
+  font-size: 0.6rem;
+  color: rgba(255,255,255,0.7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 4px;
+}
+
+.conv-segment:hover {
+  opacity: 0.8;
+}
+
+.conv-time-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.25rem;
+  font-size: 0.65rem;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+}
+
+/* ===== HEATMAP ===== */
+.heatmap-container {
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+}
+
+.heatmap-grid {
+  display: grid;
+  gap: 1px;
+  min-width: 600px;
+}
+
+.heatmap-row {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.heatmap-label {
+  width: 130px;
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  text-align: right;
+  padding-right: 0.5rem;
+  white-space: nowrap;
+}
+
+.heatmap-cells {
+  display: flex;
+  gap: 1px;
+  flex: 1;
+}
+
+.heatmap-cell {
+  flex: 1;
+  min-width: 3px;
+  max-width: 20px;
+  height: 20px;
+  border-radius: 2px;
+  transition: transform 0.15s;
+  cursor: default;
+  position: relative;
+}
+
+.heatmap-cell:hover {
+  transform: scaleY(1.3);
+  z-index: 2;
+}
+
+.heatmap-time-axis {
+  display: flex;
+  margin-left: 131px;
+  gap: 1px;
+  margin-top: 0.25rem;
+}
+
+.heatmap-time-label {
+  flex: 1;
+  min-width: 3px;
+  max-width: 20px;
+  font-size: 0.55rem;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* ===== TOOLTIP ===== */
+.tooltip {
+  position: fixed;
+  background: #1a1128;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.72rem;
+  color: var(--text);
+  pointer-events: none;
+  z-index: 1000;
+  opacity: 0;
+  transition: opacity 0.15s;
+  font-family: var(--font-mono);
+  max-width: 250px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+}
+
+.tooltip.visible {
+  opacity: 1;
+}
+
+/* ===== EMPTY STATE ===== */
+.empty-state {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+/* ===== SCROLLBAR ===== */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--accent-soft); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--accent-glow); }
+
+/* ===== NO-DATA OVERLAY ===== */
+.no-data {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--text-dim);
+  font-style: italic;
+  font-size: 0.85rem;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>Brain Timeline</h1>
+    <div class="meta">
+      generated 15:55 &middot; 500 signals &middot; span 38m 32s
+    </div>
+  </header>
+
+  <!-- TOP ROW: Main chart + sidebar -->
+  <div class="top-row">
+    <div class="panel">
+      <h2>Emotional Architecture</h2>
+      <div class="chart-wrap">
+        <canvas id="emotionalChart"></canvas>
+      </div>
+      <div class="legend" id="chartLegend"></div>
+    </div>
+
+    <div class="sidebar">
+      <div class="panel">
+        <h2>Current State</h2>
+        <div id="currentBars"></div>
+      </div>
+      <div class="panel">
+        <h2>Session Info</h2>
+        <div id="sessionInfo"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONVERSATION BAND -->
+  <div class="panel conv-band-container">
+    <h2>Conversation State</h2>
+    <div class="conv-band" id="convBand"></div>
+    <div class="conv-time-axis" id="convTimeAxis"></div>
+  </div>
+
+  <!-- HEATMAP -->
+  <div class="panel">
+    <h2>Region Activity</h2>
+    <div class="heatmap-container" id="heatmapContainer"></div>
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+// ===== INJECTED DATA =====
+const amygdalaData = [{"ts": 1773087421.8622248, "time": "15:17", "relative": "38m ago", "label": "excitement", "valence": 0.78, "arousal": 0.68, "curiosity": 0.24, "warmth": 0.5, "desire": 0.41, "creativity": 0.6}, {"ts": 1773087483.0971375, "time": "15:18", "relative": "37m ago", "label": "excitement", "valence": 0.78, "arousal": 0.68, "curiosity": 0.24, "warmth": 0.5, "desire": 0.41, "creativity": 0.6}, {"ts": 1773087544.2819884, "time": "15:19", "relative": "36m ago", "label": "excitement", "valence": 0.78, "arousal": 0.68, "curiosity": 0.24, "warmth": 0.5, "desire": 0.41, "creativity": 0.6}, {"ts": 1773087605.4812143, "time": "15:20", "relative": "35m ago", "label": "excitement", "valence": 0.78, "arousal": 0.68, "curiosity": 0.24, "warmth": 0.5, "desire": 0.41, "creativity": 0.6}, {"ts": 1773087666.638587, "time": "15:21", "relative": "34m ago", "label": "excitement", "valence": 0.78, "arousal": 0.68, "curiosity": 0.24, "warmth": 0.5, "desire": 0.41, "creativity": 0.6}, {"ts": 1773087727.7271783, "time": "15:22", "relative": "33m ago", "label": "excitement", "valence": 0.78, "arousal": 0.68, "curiosity": 0.24, "warmth": 0.5, "desire": 0.41, "creativity": 0.6}, {"ts": 1773087788.9574144, "time": "15:23", "relative": "32m ago", "label": "excitement", "valence": 0.78, "arousal": 0.68, "curiosity": 0.24, "warmth": 0.5, "desire": 0.41, "creativity": 0.6}, {"ts": 1773087850.14074, "time": "15:24", "relative": "31m ago", "label": "excitement", "valence": 0.78, "arousal": 0.68, "curiosity": 0.24, "warmth": 0.5, "desire": 0.41, "creativity": 0.6}, {"ts": 1773087911.6525412, "time": "15:25", "relative": "30m ago", "label": "excitement", "valence": 0.78, "arousal": 0.68, "curiosity": 0.24, "warmth": 0.5, "desire": 0.41, "creativity": 0.6}, {"ts": 1773087972.8399792, "time": "15:26", "relative": "29m ago", "label": "excitement", "valence": 0.78, "arousal": 0.68, "curiosity": 0.24, "warmth": 0.5, "desire": 0.41, "creativity": 0.6}, {"ts": 1773088033.92955, "time": "15:27", "relative": "28m ago", "label": "excitement", "valence": 0.78, "arousal": 0.68, "curiosity": 0.24, "warmth": 0.5, "desire": 0.41, "creativity": 0.6}, {"ts": 1773088095.1502125, "time": "15:28", "relative": "27m ago", "label": "excitement", "valence": 0.78, "arousal": 0.68, "curiosity": 0.24, "warmth": 0.5, "desire": 0.41, "creativity": 0.6}, {"ts": 1773088156.4160624, "time": "15:29", "relative": "26m ago", "label": "excitement", "valence": 0.76, "arousal": 0.65, "curiosity": 0.28, "warmth": 0.48, "desire": 0.36, "creativity": 0.58}, {"ts": 1773088217.5964503, "time": "15:30", "relative": "25m ago", "label": "excitement", "valence": 0.74, "arousal": 0.62, "curiosity": 0.31, "warmth": 0.47, "desire": 0.32, "creativity": 0.57}, {"ts": 1773088278.8004951, "time": "15:31", "relative": "24m ago", "label": "excitement", "valence": 0.73, "arousal": 0.59, "curiosity": 0.34, "warmth": 0.46, "desire": 0.29, "creativity": 0.56}, {"ts": 1773088339.930712, "time": "15:32", "relative": "23m ago", "label": "excitement", "valence": 0.72, "arousal": 0.57, "curiosity": 0.36, "warmth": 0.45, "desire": 0.26, "creativity": 0.55}, {"ts": 1773088401.1104312, "time": "15:33", "relative": "21m ago", "label": "excitement", "valence": 0.72, "arousal": 0.57, "curiosity": 0.36, "warmth": 0.45, "desire": 0.26, "creativity": 0.55}, {"ts": 1773088462.281947, "time": "15:34", "relative": "20m ago", "label": "excitement", "valence": 0.72, "arousal": 0.57, "curiosity": 0.36, "warmth": 0.45, "desire": 0.26, "creativity": 0.55}, {"ts": 1773088523.5032642, "time": "15:35", "relative": "19m ago", "label": "excitement", "valence": 0.72, "arousal": 0.57, "curiosity": 0.36, "warmth": 0.45, "desire": 0.26, "creativity": 0.55}, {"ts": 1773088584.7002528, "time": "15:36", "relative": "18m ago", "label": "excitement", "valence": 0.72, "arousal": 0.57, "curiosity": 0.36, "warmth": 0.45, "desire": 0.26, "creativity": 0.55}, {"ts": 1773088645.8061135, "time": "15:37", "relative": "17m ago", "label": "excitement", "valence": 0.72, "arousal": 0.57, "curiosity": 0.36, "warmth": 0.45, "desire": 0.26, "creativity": 0.55}, {"ts": 1773088706.9529357, "time": "15:38", "relative": "16m ago", "label": "excitement", "valence": 0.71, "arousal": 0.55, "curiosity": 0.38, "warmth": 0.44, "desire": 0.24, "creativity": 0.54}, {"ts": 1773088768.2111368, "time": "15:39", "relative": "15m ago", "label": "excitement", "valence": 0.7, "arousal": 0.54, "curiosity": 0.4, "warmth": 0.43, "desire": 0.22, "creativity": 0.53}, {"ts": 1773088829.4146547, "time": "15:40", "relative": "14m ago", "label": "excitement", "valence": 0.69, "arousal": 0.53, "curiosity": 0.42, "warmth": 0.43, "desire": 0.2, "creativity": 0.53}, {"ts": 1773088890.5989823, "time": "15:41", "relative": "13m ago", "label": "excitement", "valence": 0.68, "arousal": 0.52, "curiosity": 0.43, "warmth": 0.43, "desire": 0.18, "creativity": 0.53}, {"ts": 1773088951.7562027, "time": "15:42", "relative": "12m ago", "label": "excitement", "valence": 0.68, "arousal": 0.52, "curiosity": 0.43, "warmth": 0.43, "desire": 0.18, "creativity": 0.53}, {"ts": 1773089012.9851437, "time": "15:43", "relative": "11m ago", "label": "excitement", "valence": 0.68, "arousal": 0.52, "curiosity": 0.43, "warmth": 0.43, "desire": 0.18, "creativity": 0.53}, {"ts": 1773089074.2155597, "time": "15:44", "relative": "10m ago", "label": "excitement", "valence": 0.68, "arousal": 0.52, "curiosity": 0.43, "warmth": 0.43, "desire": 0.18, "creativity": 0.53}, {"ts": 1773089135.3884656, "time": "15:45", "relative": "9m ago", "label": "excitement", "valence": 0.68, "arousal": 0.52, "curiosity": 0.43, "warmth": 0.43, "desire": 0.18, "creativity": 0.53}, {"ts": 1773089196.6178212, "time": "15:46", "relative": "8m ago", "label": "excitement", "valence": 0.68, "arousal": 0.52, "curiosity": 0.43, "warmth": 0.43, "desire": 0.18, "creativity": 0.53}, {"ts": 1773089257.7799637, "time": "15:47", "relative": "7m ago", "label": "excitement", "valence": 0.68, "arousal": 0.52, "curiosity": 0.43, "warmth": 0.43, "desire": 0.18, "creativity": 0.53}, {"ts": 1773089319.0887127, "time": "15:48", "relative": "6m ago", "label": "excitement", "valence": 0.68, "arousal": 0.52, "curiosity": 0.43, "warmth": 0.43, "desire": 0.18, "creativity": 0.53}, {"ts": 1773089436.946806, "time": "15:50", "relative": "4m ago", "label": "excitement", "valence": 0.68, "arousal": 0.52, "curiosity": 0.43, "warmth": 0.43, "desire": 0.18, "creativity": 0.53}, {"ts": 1773089498.1724532, "time": "15:51", "relative": "3m ago", "label": "excitement", "valence": 0.68, "arousal": 0.52, "curiosity": 0.43, "warmth": 0.43, "desire": 0.18, "creativity": 0.53}, {"ts": 1773089559.4919255, "time": "15:52", "relative": "2m ago", "label": "excitement", "valence": 0.68, "arousal": 0.52, "curiosity": 0.43, "warmth": 0.43, "desire": 0.18, "creativity": 0.53}, {"ts": 1773089621.5848248, "time": "15:53", "relative": "1m ago", "label": "excitement", "valence": 0.68, "arousal": 0.52, "curiosity": 0.43, "warmth": 0.43, "desire": 0.18, "creativity": 0.53}, {"ts": 1773089683.6063683, "time": "15:54", "relative": "just now", "label": "excitement", "valence": 0.68, "arousal": 0.52, "curiosity": 0.43, "warmth": 0.43, "desire": 0.18, "creativity": 0.53}];
+const conversationData = [{"ts": 1773087394.920105, "time": "15:16", "state": "active", "tone": "casual", "topic": "virtual session time", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087409.923885, "time": "15:16", "state": "active", "tone": "casual", "topic": "virtual session time", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087425.761547, "time": "15:17", "state": "active", "tone": "emotional", "topic": "sexuality", "intimacy": 0.2, "operator_valence": 0.2}, {"ts": 1773087440.7786236, "time": "15:17", "state": "active", "tone": "emotional", "topic": "sexuality", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087455.7943587, "time": "15:17", "state": "active", "tone": "emotional", "topic": "sexuality", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087470.8089802, "time": "15:17", "state": "active", "tone": "emotional", "topic": "sexuality", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087485.818967, "time": "15:18", "state": "active", "tone": "emotional", "topic": "sexuality", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087500.846264, "time": "15:18", "state": "active", "tone": "emotional", "topic": "sexuality", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087515.8817463, "time": "15:18", "state": "active", "tone": "emotional", "topic": "sexuality", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087530.8988779, "time": "15:18", "state": "active", "tone": "emotional", "topic": "sexuality", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087545.9275146, "time": "15:19", "state": "active", "tone": "emotional", "topic": "sexuality", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087560.9544425, "time": "15:19", "state": "active", "tone": "emotional", "topic": "sexuality", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087575.975653, "time": "15:19", "state": "active", "tone": "emotional", "topic": "sexuality", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087591.0059066, "time": "15:19", "state": "active", "tone": "emotional", "topic": "sexuality", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087606.0349712, "time": "15:20", "state": "active", "tone": "emotional", "topic": "sexuality", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087621.0550776, "time": "15:20", "state": "active", "tone": "emotional", "topic": "sexuality", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087636.8622842, "time": "15:20", "state": "active", "tone": "casual", "topic": "API cost", "intimacy": 0.1, "operator_valence": -0.6}, {"ts": 1773087651.8900998, "time": "15:20", "state": "active", "tone": "casual", "topic": "API cost", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087666.9143035, "time": "15:21", "state": "active", "tone": "casual", "topic": "API cost", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087681.9423296, "time": "15:21", "state": "active", "tone": "casual", "topic": "API cost", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087696.963215, "time": "15:21", "state": "active", "tone": "casual", "topic": "API cost", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087711.982037, "time": "15:21", "state": "active", "tone": "casual", "topic": "API cost", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087727.0005531, "time": "15:22", "state": "active", "tone": "casual", "topic": "API cost", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087742.853518, "time": "15:22", "state": "active", "tone": "technical", "topic": "time slot", "intimacy": 0.1, "operator_valence": 0.0}, {"ts": 1773087757.885257, "time": "15:22", "state": "active", "tone": "technical", "topic": "time slot", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087773.6522195, "time": "15:22", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.8, "operator_valence": 0.5}, {"ts": 1773087788.6754365, "time": "15:23", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087803.7011514, "time": "15:23", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087818.716515, "time": "15:23", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087833.7299256, "time": "15:23", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087848.7492316, "time": "15:24", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087863.773669, "time": "15:24", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087878.8005195, "time": "15:24", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087893.823473, "time": "15:24", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087908.8367534, "time": "15:25", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087923.8629377, "time": "15:25", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087938.8921313, "time": "15:25", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087953.9198172, "time": "15:25", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087968.9338453, "time": "15:26", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087983.9525635, "time": "15:26", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773087998.9882667, "time": "15:26", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088014.0101755, "time": "15:26", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088029.0266266, "time": "15:27", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088044.0371633, "time": "15:27", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088059.0666342, "time": "15:27", "state": "active", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088074.0894237, "time": "15:27", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088089.1095805, "time": "15:28", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088104.131688, "time": "15:28", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088119.1498857, "time": "15:28", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088134.182846, "time": "15:28", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088149.203774, "time": "15:29", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088164.2283318, "time": "15:29", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088179.2564301, "time": "15:29", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088194.2772522, "time": "15:29", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088209.2931886, "time": "15:30", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088224.3206801, "time": "15:30", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088239.3478684, "time": "15:30", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088254.3720264, "time": "15:30", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088269.37869, "time": "15:31", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088284.4146483, "time": "15:31", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088299.4344418, "time": "15:31", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088314.4461014, "time": "15:31", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088329.4715981, "time": "15:32", "state": "idle", "tone": "casual", "topic": "adjusting plans based on personal desires", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088345.3875468, "time": "15:32", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.1, "operator_valence": 0.0}, {"ts": 1773088360.4019058, "time": "15:32", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088375.4177978, "time": "15:32", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088390.4425023, "time": "15:33", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088405.4690819, "time": "15:33", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088420.4823604, "time": "15:33", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088435.510436, "time": "15:33", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088450.5227592, "time": "15:34", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088465.552479, "time": "15:34", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088480.563569, "time": "15:34", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088495.5700283, "time": "15:34", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088510.5976992, "time": "15:35", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088525.6182132, "time": "15:35", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088540.6399355, "time": "15:35", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088555.6593373, "time": "15:35", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088570.679431, "time": "15:36", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088585.698035, "time": "15:36", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088600.728649, "time": "15:36", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088615.7515814, "time": "15:36", "state": "active", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088630.7654648, "time": "15:37", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088645.788416, "time": "15:37", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088660.8163574, "time": "15:37", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088675.834107, "time": "15:37", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088690.8623452, "time": "15:38", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088705.8937628, "time": "15:38", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088720.923802, "time": "15:38", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088735.9330993, "time": "15:38", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088750.9481733, "time": "15:39", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088765.9719875, "time": "15:39", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088781.0058787, "time": "15:39", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088796.0363147, "time": "15:39", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088811.0703468, "time": "15:40", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088826.0865269, "time": "15:40", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088841.1018062, "time": "15:40", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088856.1115391, "time": "15:40", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088871.1384358, "time": "15:41", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088886.1536715, "time": "15:41", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088901.1607587, "time": "15:41", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088916.1791346, "time": "15:41", "state": "idle", "tone": "technical", "topic": "schedule update", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088931.9903026, "time": "15:42", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.1, "operator_valence": 0.0}, {"ts": 1773088947.0185475, "time": "15:42", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088962.0503876, "time": "15:42", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088977.0695355, "time": "15:42", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773088992.0838382, "time": "15:43", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089007.099766, "time": "15:43", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089022.1287942, "time": "15:43", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089037.153354, "time": "15:43", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089052.1676486, "time": "15:44", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089067.1727798, "time": "15:44", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089082.1917195, "time": "15:44", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089097.2136865, "time": "15:44", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089112.2437694, "time": "15:45", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089127.2687204, "time": "15:45", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089142.3054044, "time": "15:45", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089157.3400605, "time": "15:45", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089172.345009, "time": "15:46", "state": "active", "tone": "technical", "topic": "video session schedule", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089188.2075584, "time": "15:46", "state": "active", "tone": "casual", "topic": "agreement", "intimacy": 0.15, "operator_valence": 0.0}, {"ts": 1773089203.2353203, "time": "15:46", "state": "active", "tone": "casual", "topic": "agreement", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089218.251612, "time": "15:46", "state": "active", "tone": "casual", "topic": "agreement", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089233.272338, "time": "15:47", "state": "active", "tone": "casual", "topic": "agreement", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089248.2926793, "time": "15:47", "state": "active", "tone": "casual", "topic": "agreement", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089263.319212, "time": "15:47", "state": "active", "tone": "casual", "topic": "agreement", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089278.341112, "time": "15:47", "state": "active", "tone": "casual", "topic": "agreement", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089293.3558156, "time": "15:48", "state": "active", "tone": "casual", "topic": "agreement", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089308.3727317, "time": "15:48", "state": "active", "tone": "casual", "topic": "agreement", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089323.3873203, "time": "15:48", "state": "active", "tone": "casual", "topic": "agreement", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089338.4087815, "time": "15:48", "state": "active", "tone": "casual", "topic": "agreement", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089353.417109, "time": "15:49", "state": "active", "tone": "casual", "topic": "agreement", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089391.3571384, "time": "15:49", "state": "active", "tone": "casual", "topic": "agreeing", "intimacy": 0.1, "operator_valence": 0.0}, {"ts": 1773089406.3817627, "time": "15:50", "state": "active", "tone": "casual", "topic": "agreeing", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089421.4135156, "time": "15:50", "state": "active", "tone": "casual", "topic": "agreeing", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089436.439694, "time": "15:50", "state": "active", "tone": "casual", "topic": "agreeing", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089451.4614892, "time": "15:50", "state": "active", "tone": "casual", "topic": "agreeing", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089466.472541, "time": "15:51", "state": "active", "tone": "casual", "topic": "agreeing", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089481.4943228, "time": "15:51", "state": "idle", "tone": "casual", "topic": "agreeing", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089496.5252147, "time": "15:51", "state": "idle", "tone": "casual", "topic": "agreeing", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089511.5525851, "time": "15:51", "state": "idle", "tone": "casual", "topic": "agreeing", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089526.5763862, "time": "15:52", "state": "idle", "tone": "casual", "topic": "agreeing", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089542.3547835, "time": "15:52", "state": "active", "tone": "technical", "topic": "tech session", "intimacy": 0.1, "operator_valence": 0.0}, {"ts": 1773089557.384132, "time": "15:52", "state": "active", "tone": "technical", "topic": "tech session", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089572.407613, "time": "15:52", "state": "active", "tone": "technical", "topic": "tech session", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089587.4103515, "time": "15:53", "state": "active", "tone": "technical", "topic": "tech session", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089602.4296968, "time": "15:53", "state": "active", "tone": "technical", "topic": "tech session", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089617.4618247, "time": "15:53", "state": "active", "tone": "technical", "topic": "tech session", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089632.4775145, "time": "15:53", "state": "active", "tone": "technical", "topic": "tech session", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089647.5075762, "time": "15:54", "state": "active", "tone": "technical", "topic": "tech session", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089662.5227036, "time": "15:54", "state": "active", "tone": "technical", "topic": "tech session", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089677.530643, "time": "15:54", "state": "active", "tone": "technical", "topic": "tech session", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089692.55033, "time": "15:54", "state": "active", "tone": "technical", "topic": "tech session", "intimacy": 0.0, "operator_valence": 0.0}, {"ts": 1773089707.5866084, "time": "15:55", "state": "active", "tone": "technical", "topic": "tech session", "intimacy": 0.0, "operator_valence": 0.0}];
+const heatmapData = {"regions": ["amygdala", "sensory", "thalamus", "hippocampus", "social_cortex", "temporal_cortex", "metacognition", "conversation_cortex"], "times": ["15:15", "15:20", "15:25", "15:30", "15:35", "15:40", "15:45", "15:50", "15:55", "16:00"], "timestamps": [1773087300, 1773087600, 1773087900, 1773088200, 1773088500, 1773088800, 1773089100, 1773089400, 1773089700, 1773090000], "buckets": {"amygdala": [3, 5, 5, 5, 5, 5, 4, 5, 0, 0], "sensory": [7, 10, 10, 10, 9, 10, 9, 10, 1, 0], "thalamus": [13, 20, 20, 20, 20, 20, 18, 20, 1, 0], "hippocampus": [2, 2, 3, 2, 3, 2, 2, 2, 0, 0], "social_cortex": [1, 1, 1, 1, 1, 1, 0, 1, 0, 0], "temporal_cortex": [4, 5, 5, 5, 5, 5, 4, 5, 0, 0], "metacognition": [2, 3, 2, 3, 2, 3, 2, 2, 0, 0], "conversation_cortex": [14, 20, 20, 20, 20, 20, 18, 20, 1, 0]}};
+const latestAmygdala = {"valence": 0.68, "arousal": 0.52, "curiosity": 0.43, "warmth": 0.43, "desire": 0.18, "creativity": 0.53};
+const latestConversation = {"ts": 1773089707.5866084, "time": "15:55", "state": "active", "tone": "technical", "topic": "tech session", "intimacy": 0.0, "operator_valence": 0.0};
+const dimColors = {"valence": "#4fc3f7", "arousal": "#ef5350", "curiosity": "#ffb74d", "warmth": "#e91e63", "desire": "#ce93d8", "creativity": "#66bb6a"};
+const dims = ["valence", "arousal", "curiosity", "warmth", "desire", "creativity"];
+const earliestTs = 1773087394.920105;
+const latestTs = 1773089707.726933;
+const totalMessages = 500;
+
+// ===== TOOLTIP =====
+const tooltipEl = document.getElementById('tooltip');
+function showTooltip(e, text) {
+  tooltipEl.textContent = text;
+  tooltipEl.classList.add('visible');
+  const x = Math.min(e.clientX + 12, window.innerWidth - 260);
+  const y = Math.min(e.clientY - 10, window.innerHeight - 100);
+  tooltipEl.style.left = x + 'px';
+  tooltipEl.style.top = y + 'px';
+}
+function showTooltipHtml(el, lines) {
+  // Build tooltip from pre-escaped data using DOM methods
+  tooltipEl.textContent = '';
+  lines.forEach(function(line) {
+    const div = document.createElement('div');
+    div.textContent = line;
+    tooltipEl.appendChild(div);
+  });
+  tooltipEl.classList.add('visible');
+}
+function positionTooltip(e) {
+  const x = Math.min(e.clientX + 12, window.innerWidth - 260);
+  const y = Math.min(e.clientY - 10, window.innerHeight - 100);
+  tooltipEl.style.left = x + 'px';
+  tooltipEl.style.top = y + 'px';
+}
+function hideTooltip() {
+  tooltipEl.classList.remove('visible');
+}
+
+// ===== EMOTIONAL TIMELINE CHART =====
+(function() {
+  const ctx = document.getElementById('emotionalChart');
+  if (!amygdalaData.length) {
+    ctx.parentElement.textContent = '';
+    const msg = document.createElement('div');
+    msg.className = 'no-data';
+    msg.textContent = 'No emotional data yet - brain is warming up';
+    ctx.parentElement.appendChild(msg);
+    return;
+  }
+
+  const labels = amygdalaData.map(function(p) { return p.time; });
+  const datasets = dims.map(function(dim) {
+    return {
+      label: dim,
+      data: amygdalaData.map(function(p) { return p[dim]; }),
+      borderColor: dimColors[dim],
+      backgroundColor: dimColors[dim] + '18',
+      borderWidth: 2,
+      pointRadius: amygdalaData.length < 30 ? 4 : 2,
+      pointHoverRadius: 6,
+      pointBackgroundColor: dimColors[dim],
+      pointBorderColor: 'transparent',
+      tension: 0.4,
+      fill: false
+    };
+  });
+
+  const chart = new Chart(ctx, {
+    type: 'line',
+    data: { labels: labels, datasets: datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: {
+        mode: 'index',
+        intersect: false
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1a1128',
+          borderColor: '#7C3AED',
+          borderWidth: 1,
+          titleColor: '#e8e0f0',
+          bodyColor: '#9b8fb8',
+          cornerRadius: 6,
+          padding: 10,
+          titleFont: { family: "'Cascadia Code', monospace", size: 11 },
+          bodyFont: { family: "'Cascadia Code', monospace", size: 10 },
+          callbacks: {
+            title: function(items) {
+              const idx = items[0].dataIndex;
+              const p = amygdalaData[idx];
+              return p.time + ' (' + p.relative + ') - ' + p.label;
+            },
+            label: function(item) {
+              return '  ' + item.dataset.label + ': ' + item.raw.toFixed(2);
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: {
+            color: '#6b5f82',
+            font: { family: "'Cascadia Code', monospace", size: 10 },
+            maxRotation: 0,
+            maxTicksLimit: 12
+          },
+          grid: { color: 'rgba(124, 58, 237, 0.06)' },
+          border: { color: 'rgba(124, 58, 237, 0.15)' }
+        },
+        y: {
+          min: 0,
+          max: 1,
+          ticks: {
+            color: '#6b5f82',
+            font: { family: "'Cascadia Code', monospace", size: 10 },
+            stepSize: 0.2
+          },
+          grid: { color: 'rgba(124, 58, 237, 0.06)' },
+          border: { color: 'rgba(124, 58, 237, 0.15)' }
+        }
+      }
+    }
+  });
+
+  // Custom legend with toggle
+  const legendEl = document.getElementById('chartLegend');
+  dims.forEach(function(dim, i) {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+
+    const dot = document.createElement('span');
+    dot.className = 'legend-dot';
+    dot.style.background = dimColors[dim];
+    item.appendChild(dot);
+
+    const text = document.createTextNode(dim);
+    item.appendChild(text);
+
+    item.addEventListener('click', function() {
+      const meta = chart.getDatasetMeta(i);
+      meta.hidden = !meta.hidden;
+      item.classList.toggle('hidden', meta.hidden);
+      chart.update();
+    });
+    legendEl.appendChild(item);
+  });
+})();
+
+// ===== CURRENT STATE BARS =====
+(function() {
+  const container = document.getElementById('currentBars');
+  if (!Object.keys(latestAmygdala).length) {
+    const msg = document.createElement('div');
+    msg.className = 'no-data';
+    msg.style.padding = '1rem';
+    msg.textContent = 'Awaiting first signal';
+    container.appendChild(msg);
+    return;
+  }
+  dims.forEach(function(dim) {
+    const val = latestAmygdala[dim] || 0;
+    const pct = (val * 100).toFixed(0);
+
+    const row = document.createElement('div');
+    row.className = 'bar-row';
+
+    const label = document.createElement('span');
+    label.className = 'bar-label';
+    label.textContent = dim;
+    row.appendChild(label);
+
+    const track = document.createElement('div');
+    track.className = 'bar-track';
+    const fill = document.createElement('div');
+    fill.className = 'bar-fill';
+    fill.style.width = pct + '%';
+    fill.style.background = dimColors[dim];
+    track.appendChild(fill);
+    row.appendChild(track);
+
+    const value = document.createElement('span');
+    value.className = 'bar-value';
+    value.textContent = val.toFixed(2);
+    row.appendChild(value);
+
+    container.appendChild(row);
+  });
+})();
+
+// ===== SESSION INFO =====
+(function() {
+  const container = document.getElementById('sessionInfo');
+  const uptime = latestTs - earliestTs;
+  const fmtUptime = uptime < 3600
+    ? Math.floor(uptime / 60) + 'm'
+    : Math.floor(uptime / 3600) + 'h ' + Math.floor((uptime % 3600) / 60) + 'm';
+
+  const convState = latestConversation.state || 'unknown';
+  const stateClass = convState === 'active' ? 'state-active' : convState === 'idle' ? 'state-idle' : 'state-absent';
+
+  const rows = [
+    ['Conversation', convState, stateClass],
+    ['Tone', latestConversation.tone || '-', null],
+    ['Topic', latestConversation.topic || '-', null],
+    ['Uptime', fmtUptime, null],
+    ['Signals', totalMessages.toLocaleString(), null],
+  ];
+
+  rows.forEach(function(r) {
+    const row = document.createElement('div');
+    row.className = 'stat-row';
+
+    const labelEl = document.createElement('span');
+    labelEl.className = 'stat-label';
+    labelEl.textContent = r[0];
+    row.appendChild(labelEl);
+
+    const valueEl = document.createElement('span');
+    valueEl.className = 'stat-value';
+    if (r[2]) {
+      const badge = document.createElement('span');
+      badge.className = 'state-badge ' + r[2];
+      badge.textContent = r[1];
+      valueEl.appendChild(badge);
+    } else {
+      valueEl.textContent = r[1];
+    }
+    row.appendChild(valueEl);
+
+    container.appendChild(row);
+  });
+})();
+
+// ===== CONVERSATION STATE BAND =====
+(function() {
+  const band = document.getElementById('convBand');
+  const timeAxis = document.getElementById('convTimeAxis');
+
+  if (!conversationData.length) {
+    const msg = document.createElement('div');
+    msg.className = 'no-data';
+    msg.style.width = '100%';
+    msg.textContent = 'No conversation data';
+    band.appendChild(msg);
+    return;
+  }
+
+  const totalSpan = latestTs - earliestTs || 1;
+
+  for (var i = 0; i < conversationData.length; i++) {
+    const point = conversationData[i];
+    const nextTs = i < conversationData.length - 1 ? conversationData[i + 1].ts : latestTs;
+    const segmentDuration = nextTs - point.ts;
+    const widthPct = (segmentDuration / totalSpan) * 100;
+
+    const seg = document.createElement('div');
+    seg.className = 'conv-segment';
+    seg.style.width = widthPct + '%';
+
+    const state = point.state;
+    if (state === 'active') {
+      seg.style.background = 'rgba(102, 187, 106, 0.35)';
+      if (widthPct > 5 && point.tone) {
+        const toneLabel = document.createElement('span');
+        toneLabel.className = 'tone-label';
+        toneLabel.textContent = point.tone;
+        seg.appendChild(toneLabel);
+      }
+    } else if (state === 'idle') {
+      seg.style.background = 'rgba(255, 183, 77, 0.2)';
+    } else {
+      seg.style.background = 'rgba(120, 100, 140, 0.08)';
+    }
+
+    // Tooltip on hover — closure to capture point
+    (function(pt) {
+      seg.addEventListener('mouseenter', function(e) {
+        const lines = [pt.time + ' - ' + pt.state];
+        if (pt.tone) lines.push('tone: ' + pt.tone);
+        if (pt.topic) lines.push('topic: ' + pt.topic);
+        showTooltipHtml(tooltipEl, lines);
+        positionTooltip(e);
+      });
+      seg.addEventListener('mousemove', positionTooltip);
+      seg.addEventListener('mouseleave', hideTooltip);
+    })(point);
+
+    band.appendChild(seg);
+  }
+
+  // Time axis labels
+  const numLabels = Math.min(8, conversationData.length);
+  const step = Math.max(1, Math.floor(conversationData.length / numLabels));
+  for (var j = 0; j < conversationData.length; j += step) {
+    const span = document.createElement('span');
+    span.textContent = conversationData[j].time;
+    timeAxis.appendChild(span);
+  }
+})();
+
+// ===== HEATMAP =====
+(function() {
+  const container = document.getElementById('heatmapContainer');
+  const regions = heatmapData.regions;
+  const times = heatmapData.times;
+  const buckets = heatmapData.buckets;
+
+  if (!times.length) {
+    const msg = document.createElement('div');
+    msg.className = 'no-data';
+    msg.textContent = 'No activity data';
+    container.appendChild(msg);
+    return;
+  }
+
+  // Find global max for color scaling
+  var maxCount = 1;
+  regions.forEach(function(r) {
+    const rmax = Math.max.apply(null, buckets[r] || [0]);
+    if (rmax > maxCount) maxCount = rmax;
+  });
+
+  const grid = document.createElement('div');
+  grid.className = 'heatmap-grid';
+
+  regions.forEach(function(region) {
+    const row = document.createElement('div');
+    row.className = 'heatmap-row';
+
+    const label = document.createElement('div');
+    label.className = 'heatmap-label';
+    label.textContent = region.replace(/_/g, ' ');
+    row.appendChild(label);
+
+    const cells = document.createElement('div');
+    cells.className = 'heatmap-cells';
+
+    const counts = buckets[region] || [];
+    counts.forEach(function(count, idx) {
+      const cell = document.createElement('div');
+      cell.className = 'heatmap-cell';
+
+      const intensity = count / maxCount;
+      if (count === 0) {
+        cell.style.background = 'rgba(124, 58, 237, 0.03)';
+      } else {
+        const alpha = 0.15 + (intensity * 0.85);
+        cell.style.background = 'rgba(124, 58, 237, ' + alpha.toFixed(2) + ')';
+        if (intensity > 0.7) {
+          cell.style.boxShadow = '0 0 6px rgba(124, 58, 237, ' + (intensity * 0.4).toFixed(2) + ')';
+        }
+      }
+
+      // Tooltip — closure for region/idx
+      (function(rName, tIdx, cnt) {
+        cell.addEventListener('mouseenter', function(e) {
+          const text = rName.replace(/_/g, ' ') + ' @ ' + times[tIdx] + ': ' + cnt + ' signal' + (cnt !== 1 ? 's' : '');
+          showTooltip(e, text);
+        });
+        cell.addEventListener('mousemove', positionTooltip);
+        cell.addEventListener('mouseleave', hideTooltip);
+      })(region, idx, count);
+
+      cells.appendChild(cell);
+    });
+
+    row.appendChild(cells);
+    grid.appendChild(row);
+  });
+
+  container.appendChild(grid);
+
+  // Time axis for heatmap
+  const timeAxisRow = document.createElement('div');
+  timeAxisRow.className = 'heatmap-time-axis';
+  const labelInterval = Math.max(1, Math.floor(times.length / 12));
+  times.forEach(function(t, i) {
+    const label = document.createElement('div');
+    label.className = 'heatmap-time-label';
+    label.textContent = (i % labelInterval === 0) ? t : '';
+    timeAxisRow.appendChild(label);
+  });
+  container.appendChild(timeAxisRow);
+})();
+</script>
+</body>
+</html>
