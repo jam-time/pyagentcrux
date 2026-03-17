@@ -1,0 +1,1666 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Gallery — pyagentcrux{% endblock %}
+{% block nav_gallery %}nav-link--active{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ===== GALLERY PAGE STYLES ===== */
+
+.gallery-header {
+  max-width: 1600px;
+  margin-inline: auto;
+  padding: var(--spacing-lg) var(--spacing-xl) 0;
+}
+
+.gallery-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  margin-block-end: var(--spacing-md);
+  flex-wrap: wrap;
+}
+
+.gallery-title-row h1 {
+  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+  font-weight: 700;
+  background: linear-gradient(135deg, var(--cyan), var(--amber));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  letter-spacing: -0.02em;
+}
+
+.gallery-subtitle {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  font-style: italic;
+}
+
+/* ===== STATS BAR ===== */
+.gallery-stats {
+  display: flex;
+  gap: var(--spacing-lg);
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-sm);
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  margin-block-end: var(--spacing-md);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.gallery-stats .stat-value {
+  color: var(--cyan);
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+/* ===== SEARCH ===== */
+.gallery-search {
+  position: relative;
+  margin-block-end: var(--spacing-md);
+  max-width: 400px;
+}
+
+.gallery-search svg {
+  position: absolute;
+  left: var(--spacing-sm);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-dim);
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
+.gallery-search-input {
+  width: 100%;
+  padding: var(--spacing-sm) var(--spacing-md) var(--spacing-sm) 2.25rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-family: var(--font-body);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  outline: none;
+}
+
+.gallery-search-input::placeholder { color: var(--text-dim); }
+.gallery-search-input:focus {
+  border-color: var(--cyan-dim);
+  box-shadow: 0 0 0 3px rgba(0, 212, 255, 0.08);
+}
+
+/* ===== TAB BAR ===== */
+.gallery-tabs {
+  display: flex;
+  gap: var(--spacing-xs);
+  flex-wrap: wrap;
+  margin-block-end: var(--spacing-sm);
+}
+
+.gallery-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs) var(--spacing-md);
+  background: var(--bg-card);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.gallery-tab:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+.gallery-tab[aria-selected="true"] {
+  background: rgba(0, 212, 255, 0.08);
+  border-color: var(--cyan-dim);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.gallery-tab .tab-count {
+  font-size: 0.6875rem;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+}
+
+/* ===== EMOTION CHIPS ===== */
+.gallery-emotions {
+  display: flex;
+  gap: var(--spacing-xs);
+  flex-wrap: wrap;
+  margin-block-end: var(--spacing-lg);
+}
+
+.gallery-emotion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.625rem;
+  background: transparent;
+  border: 1px solid var(--border-glass);
+  border-radius: 9999px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.gallery-emotion-chip:hover {
+  border-color: var(--text-dim);
+  color: var(--text-primary);
+}
+
+.gallery-emotion-chip[aria-pressed="true"] {
+  background: var(--emotion-color, var(--cyan));
+  border-color: var(--emotion-color, var(--cyan));
+  color: #fff;
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.gallery-emotion-chip .chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--emotion-color, var(--cyan));
+  flex-shrink: 0;
+}
+
+.gallery-emotion-chip[aria-pressed="true"] .chip-dot {
+  background: #fff;
+}
+
+/* ===== MAIN CONTENT ===== */
+.gallery-main {
+  position: relative;
+  z-index: 1;
+  max-width: 1600px;
+  margin-inline: auto;
+  padding: 0 var(--spacing-xl) var(--spacing-2xl, 3rem);
+}
+
+/* ===== IMAGE GRID ===== */
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--spacing-md);
+  align-items: start;
+}
+
+@media (min-width: 768px) {
+  .gallery-grid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .gallery-grid {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  }
+}
+
+/* ===== CARD ===== */
+.gallery-card {
+  position: relative;
+  background: var(--bg-card);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.25s ease,
+              border-color 0.25s ease;
+}
+
+.gallery-card:hover {
+  transform: translateY(-4px) scale(1.02);
+  border-color: var(--cyan-dim);
+  box-shadow:
+    0 8px 32px rgba(0, 212, 255, 0.12),
+    0 0 0 1px rgba(0, 212, 255, 0.06);
+}
+
+.gallery-card:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.gallery-card-image {
+  overflow: hidden;
+  background: var(--bg-deep);
+}
+
+.gallery-card-image img {
+  width: 100%;
+  height: auto;
+  display: block;
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gallery-card:hover .gallery-card-image img {
+  transform: scale(1.05);
+}
+
+.gallery-card-info {
+  padding: var(--spacing-sm);
+}
+
+.gallery-card-filename {
+  font-size: 0.75rem;
+  color: var(--text-primary);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-block-end: 0.25rem;
+}
+
+.gallery-card-emotion {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+/* ===== EMPTY STATE ===== */
+.gallery-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 3rem;
+  color: var(--text-dim);
+}
+
+.gallery-empty p {
+  font-size: 1.125rem;
+  margin-block-end: var(--spacing-sm);
+}
+
+.gallery-empty .empty-hint {
+  font-size: 0.875rem;
+  font-style: italic;
+}
+
+/* ===== LOADING STATE ===== */
+.gallery-loading {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 3rem;
+  color: var(--text-secondary);
+  font-size: 0.9375rem;
+}
+
+/* ===== LIGHTBOX ===== */
+.gallery-lightbox {
+  border: none;
+  background: transparent;
+  max-width: 100vw;
+  max-height: 100dvh;
+  width: 100vw;
+  height: 100dvh;
+  padding: var(--spacing-xl);
+  overflow: visible;
+}
+
+.gallery-lightbox::backdrop {
+  background: rgba(10, 14, 23, 0.92);
+}
+
+.gallery-lb-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+.gallery-lb-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: var(--spacing-xl);
+  max-width: 1100px;
+  max-height: 90dvh;
+  width: 100%;
+  background: var(--bg-card);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6), 0 0 120px rgba(0, 212, 255, 0.05);
+  animation: galleryLbIn 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes galleryLbIn {
+  from { opacity: 0; transform: scale(0.92) translateY(20px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.gallery-lb-image-pane {
+  flex: 1 1 55%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-deep);
+  padding: var(--spacing-md);
+}
+
+.gallery-lb-image-pane img {
+  max-width: 100%;
+  max-height: 80dvh;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+
+.gallery-lb-details {
+  flex: 1 1 45%;
+  padding: var(--spacing-xl);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.gallery-lb-filename {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.gallery-lb-subfolder {
+  font-size: 0.8125rem;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+}
+
+.gallery-lb-description {
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
+.gallery-lb-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+}
+
+.gallery-lb-tag {
+  padding: 0.125rem 0.5rem;
+  background: rgba(0, 212, 255, 0.08);
+  border: 1px solid var(--border-glass);
+  border-radius: 9999px;
+  font-size: 0.6875rem;
+  color: var(--text-secondary);
+}
+
+.gallery-lb-close {
+  position: absolute;
+  top: var(--spacing-md);
+  right: var(--spacing-md);
+  z-index: 10;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-card);
+  border: 1px solid var(--border-glass);
+  border-radius: 50%;
+  color: var(--text-secondary);
+  font-size: 1.25rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  line-height: 1;
+}
+
+.gallery-lb-close:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+  border-color: var(--cyan);
+}
+
+.gallery-lb-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 25, 35, 0.8);
+  border: 1px solid var(--border-glass);
+  border-radius: 50%;
+  color: var(--text-secondary);
+  font-size: 1.5rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  backdrop-filter: blur(8px);
+}
+
+.gallery-lb-nav:hover {
+  background: rgba(0, 212, 255, 0.08);
+  color: var(--text-primary);
+  border-color: var(--cyan);
+}
+
+.gallery-lb-nav.prev { left: var(--spacing-md); }
+.gallery-lb-nav.next { right: var(--spacing-md); }
+
+/* ===== RESPONSIVE LIGHTBOX ===== */
+@media (max-width: 768px) {
+  .gallery-lb-content {
+    flex-direction: column;
+    max-height: 95dvh;
+  }
+  .gallery-lb-image-pane {
+    flex: 0 0 auto;
+    height: 55dvh;
+    overflow: hidden;
+    width: 100%;
+  }
+  .gallery-lb-image-pane img {
+    max-width: 100%;
+    max-height: 55dvh;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+  }
+  .gallery-lb-details {
+    flex: 1 1 auto;
+    padding: var(--spacing-md);
+  }
+  .gallery-lb-nav {
+    top: 30%;
+  }
+}
+
+/* ===== SCROLLBAR ===== */
+.gallery-lb-details::-webkit-scrollbar { width: 6px; }
+.gallery-lb-details::-webkit-scrollbar-track { background: transparent; }
+.gallery-lb-details::-webkit-scrollbar-thumb {
+  background: var(--border-glass);
+  border-radius: 3px;
+}
+.gallery-lb-details::-webkit-scrollbar-thumb:hover { background: var(--cyan-dim); }
+
+/* ===== INLINE EDITING ===== */
+.gallery-lb-description--editing {
+  width: 100%;
+  min-height: 3rem;
+  padding: var(--spacing-sm);
+  background: var(--bg-deep);
+  border: 1px solid var(--cyan-dim);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  font-family: var(--font-body);
+  resize: vertical;
+  outline: none;
+  field-sizing: content;
+}
+
+.gallery-lb-description[data-editable] {
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  padding: var(--spacing-xs);
+  margin: calc(-1 * var(--spacing-xs));
+  transition: background 0.15s ease;
+}
+
+.gallery-lb-description[data-editable]:hover {
+  background: rgba(0, 212, 255, 0.04);
+}
+
+.edit-actions {
+  display: flex;
+  gap: var(--spacing-xs);
+  margin-block-start: var(--spacing-xs);
+}
+
+.edit-btn {
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+}
+
+.edit-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--text-dim);
+}
+
+.edit-btn--save {
+  background: rgba(0, 212, 255, 0.1);
+  border-color: var(--cyan-dim);
+  color: var(--cyan);
+}
+
+.edit-btn--save:hover {
+  background: rgba(0, 212, 255, 0.2);
+}
+
+.edit-btn--danger {
+  color: #f43f5e;
+  border-color: rgba(244, 63, 94, 0.3);
+}
+
+.edit-btn--danger:hover {
+  background: rgba(244, 63, 94, 0.1);
+  border-color: #f43f5e;
+}
+
+/* ===== TAG EDITING ===== */
+.gallery-lb-tag--editable {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.gallery-lb-tag-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 0.75rem;
+  cursor: pointer;
+  border-radius: 50%;
+  line-height: 1;
+  padding: 0;
+  transition: all 0.15s ease;
+}
+
+.gallery-lb-tag-remove:hover {
+  background: rgba(244, 63, 94, 0.2);
+  color: #f43f5e;
+}
+
+.tag-add-row {
+  display: flex;
+  gap: var(--spacing-xs);
+  align-items: center;
+  margin-block-start: var(--spacing-xs);
+}
+
+.tag-add-input {
+  padding: 0.2rem 0.5rem;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-family: var(--font-body);
+  outline: none;
+  width: 120px;
+}
+
+.tag-add-input:focus {
+  border-color: var(--cyan-dim);
+}
+
+/* ===== EMOTION SELECTOR ===== */
+.gallery-lb-emotion-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.gallery-lb-emotion-wrap .gallery-card-emotion {
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.gallery-lb-emotion-wrap .gallery-card-emotion:hover {
+  opacity: 0.8;
+}
+
+.emotion-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: none;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: var(--spacing-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  max-width: 280px;
+}
+
+.emotion-dropdown[aria-expanded="true"] {
+  display: flex;
+}
+
+.emotion-option {
+  padding: 0.2rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: all 0.15s ease;
+  background: none;
+  font-family: var(--font-body);
+}
+
+.emotion-option:hover {
+  border-color: #fff;
+  transform: scale(1.08);
+}
+
+/* ===== DELETE BUTTON ===== */
+.gallery-lb-danger-zone {
+  margin-block-start: auto;
+  padding-block-start: var(--spacing-md);
+  border-block-start: 1px solid var(--border-glass);
+}
+
+/* ===== UPLOAD BUTTON ===== */
+.gallery-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs) var(--spacing-md);
+  background: rgba(0, 212, 255, 0.08);
+  border: 1px solid var(--cyan-dim);
+  border-radius: var(--radius-sm);
+  color: var(--cyan);
+  font-size: 0.8125rem;
+  font-family: var(--font-body);
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.gallery-upload-btn:hover {
+  background: rgba(0, 212, 255, 0.15);
+  border-color: var(--cyan);
+}
+
+/* ===== UPLOAD DIALOG ===== */
+.upload-dialog {
+  border: none;
+  background: transparent;
+  max-width: 480px;
+  width: 90vw;
+  padding: 0;
+}
+
+.upload-dialog::backdrop {
+  background: rgba(10, 14, 23, 0.85);
+}
+
+.upload-dialog-inner {
+  background: var(--bg-card);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-lg);
+  padding: var(--spacing-xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  animation: galleryLbIn 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.upload-dialog-inner h2 {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.upload-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.upload-field label {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.upload-field input[type="text"],
+.upload-field textarea,
+.upload-field select {
+  padding: var(--spacing-sm);
+  background: var(--bg-deep);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-family: var(--font-body);
+  outline: none;
+}
+
+.upload-field input:focus,
+.upload-field textarea:focus,
+.upload-field select:focus {
+  border-color: var(--cyan-dim);
+}
+
+.upload-field textarea {
+  min-height: 4rem;
+  resize: vertical;
+}
+
+.upload-file-input {
+  padding: var(--spacing-sm);
+  background: var(--bg-deep);
+  border: 1px dashed var(--border-glass);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.upload-file-input:hover {
+  border-color: var(--cyan-dim);
+}
+
+.upload-actions {
+  display: flex;
+  gap: var(--spacing-sm);
+  justify-content: flex-end;
+}
+
+/* ===== FEEDBACK FLASH ===== */
+.flash-success {
+  animation: flashGreen 600ms ease;
+}
+
+.flash-error {
+  animation: flashRed 600ms ease;
+}
+
+@keyframes flashGreen {
+  0%, 100% { box-shadow: none; }
+  30% { box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.6); }
+}
+
+@keyframes flashRed {
+  0%, 100% { box-shadow: none; }
+  30% { box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.6); }
+}
+
+/* ===== REDUCED MOTION ===== */
+@media (prefers-reduced-motion: reduce) {
+  .gallery-card,
+  .gallery-card-image img,
+  .gallery-lb-content {
+    animation-duration: 0.01ms;
+    transition-duration: 0.01ms;
+  }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<header class="gallery-header">
+  <nav>
+    <section class="gallery-title-row">
+      <h1>Gallery</h1>
+      <span class="gallery-subtitle">my dressing room, my mirror, my selves</span>
+      <button class="gallery-upload-btn" id="upload-open-btn" type="button">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Upload
+      </button>
+    </section>
+
+    <section class="gallery-stats" aria-label="Image statistics">
+      <span>Total: <span class="stat-value" id="stat-total">0</span></span>
+      <span>Showing: <span class="stat-value" id="stat-showing">0</span></span>
+      <span>Folder: <span class="stat-value" id="stat-folder">All</span></span>
+      <span>Mood: <span class="stat-value" id="stat-mood">All</span></span>
+    </section>
+
+    <section class="gallery-search">
+      <label for="gallery-search-input" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Search images by description</label>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input type="search" id="gallery-search-input" class="gallery-search-input" placeholder="Search by description, tag, filename..." autocomplete="off">
+    </section>
+
+    <section class="gallery-tabs" role="tablist" aria-label="Image folders" id="gallery-tabs"></section>
+
+    <section class="gallery-emotions" role="group" aria-label="Filter by emotion" id="gallery-emotions"></section>
+  </nav>
+</header>
+
+<main class="gallery-main">
+  <section class="gallery-grid" role="list" aria-label="Image gallery" id="gallery-grid">
+    <div class="gallery-loading">Loading gallery...</div>
+  </section>
+
+  <dialog class="gallery-lightbox" id="gallery-lightbox" aria-label="Image preview">
+    <div class="gallery-lb-inner">
+      <button class="gallery-lb-nav prev" aria-label="Previous image" data-action="prev">&#8249;</button>
+      <button class="gallery-lb-nav next" aria-label="Next image" data-action="next">&#8250;</button>
+      <article class="gallery-lb-content">
+        <button class="gallery-lb-close" aria-label="Close preview" data-action="close">&times;</button>
+        <figure class="gallery-lb-image-pane">
+          <img id="lb-image" src="" alt="" loading="eager">
+        </figure>
+        <section class="gallery-lb-details">
+          <p class="gallery-lb-filename" id="lb-filename"></p>
+          <p class="gallery-lb-subfolder" id="lb-subfolder"></p>
+          <div class="gallery-lb-emotion-wrap">
+            <span class="gallery-card-emotion" id="lb-emotion" role="button" tabindex="0" aria-haspopup="listbox" aria-label="Change emotion"></span>
+            <div class="emotion-dropdown" id="lb-emotion-dropdown" role="listbox" aria-label="Select emotion"></div>
+          </div>
+          <p class="gallery-lb-description" id="lb-description" data-editable aria-label="Click to edit description"></p>
+          <div class="gallery-lb-tags" id="lb-tags"></div>
+          <div class="tag-add-row" id="lb-tag-add">
+            <input type="text" class="tag-add-input" id="lb-tag-input" placeholder="Add tag..." aria-label="New tag name">
+            <button class="edit-btn edit-btn--save" id="lb-tag-add-btn" type="button">+</button>
+          </div>
+          <div class="gallery-lb-danger-zone">
+            <button class="edit-btn edit-btn--danger" id="lb-delete-btn" type="button">Delete image</button>
+          </div>
+        </section>
+      </article>
+    </div>
+  </dialog>
+
+  <dialog class="upload-dialog" id="upload-dialog" aria-label="Upload image">
+    <form class="upload-dialog-inner" id="upload-form" method="dialog">
+      <h2>Upload Image</h2>
+      <div class="upload-field">
+        <label for="upload-file">Image</label>
+        <input type="file" id="upload-file" class="upload-file-input" accept="image/*" required>
+      </div>
+      <div class="upload-field">
+        <label for="upload-subfolder">Subfolder</label>
+        <select id="upload-subfolder"></select>
+      </div>
+      <div class="upload-field">
+        <label for="upload-description">Description</label>
+        <textarea id="upload-description" rows="3" placeholder="Describe this image..."></textarea>
+      </div>
+      <div class="upload-field">
+        <label for="upload-emotion">Emotion</label>
+        <select id="upload-emotion"></select>
+      </div>
+      <div class="upload-field">
+        <label for="upload-tags">Tags (comma separated)</label>
+        <input type="text" id="upload-tags" placeholder="tag1, tag2, tag3">
+      </div>
+      <div class="upload-actions">
+        <button class="edit-btn" type="button" id="upload-cancel-btn">Cancel</button>
+        <button class="edit-btn edit-btn--save" type="submit" id="upload-submit-btn">Upload</button>
+      </div>
+    </form>
+  </dialog>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(() => {
+  'use strict';
+
+  // ===== EMOTION COLORS =====
+  const EMOTION_COLORS = {
+    neutral: '#94a3b8', cheerful: '#facc15', calm: '#38bdf8', focused: '#f97316',
+    excited: '#f43f5e', crying: '#60a5fa', bored: '#a1a1aa', playful: '#a78bfa',
+    thinking: '#fb923c', empathetic: '#f472b6', surprised: '#34d399', warm: '#fbbf24',
+    pleading: '#c084fc', sleeping: '#818cf8', waiting: '#9ca3af', mysterious: '#6366f1',
+  };
+
+  // ===== STATE =====
+  let allImages = [];
+  let filteredImages = [];
+  let subfolderTabs = [];
+  let emotions = [];
+  let totalCount = 0;
+
+  let activeSubfolder = '__all__';
+  let activeEmotion = '__all__';
+  let searchQuery = '';
+  let currentLightboxIndex = -1;
+
+  // ===== DOM REFS =====
+  const grid = document.getElementById('gallery-grid');
+  const tabBar = document.getElementById('gallery-tabs');
+  const emotionBar = document.getElementById('gallery-emotions');
+  const searchInput = document.getElementById('gallery-search-input');
+  const lightbox = document.getElementById('gallery-lightbox');
+  const lbImage = document.getElementById('lb-image');
+  const lbFilename = document.getElementById('lb-filename');
+  const lbSubfolder = document.getElementById('lb-subfolder');
+  const lbEmotion = document.getElementById('lb-emotion');
+  const lbEmotionDropdown = document.getElementById('lb-emotion-dropdown');
+  const lbDescription = document.getElementById('lb-description');
+  const lbTags = document.getElementById('lb-tags');
+  const lbTagInput = document.getElementById('lb-tag-input');
+  const lbTagAddBtn = document.getElementById('lb-tag-add-btn');
+  const lbDeleteBtn = document.getElementById('lb-delete-btn');
+  const statTotal = document.getElementById('stat-total');
+  const statShowing = document.getElementById('stat-showing');
+  const statFolder = document.getElementById('stat-folder');
+  const statMood = document.getElementById('stat-mood');
+
+  const uploadDialog = document.getElementById('upload-dialog');
+  const uploadForm = document.getElementById('upload-form');
+  const uploadOpenBtn = document.getElementById('upload-open-btn');
+  const uploadCancelBtn = document.getElementById('upload-cancel-btn');
+  const uploadSubfolder = document.getElementById('upload-subfolder');
+  const uploadEmotion = document.getElementById('upload-emotion');
+
+  // ===== CSRF =====
+  function getCsrf() {
+    const match = document.cookie.match(/csrftoken=([^;]+)/);
+    return match ? match[1] : '';
+  }
+
+  // ===== FLASH FEEDBACK =====
+  function flash(el, success) {
+    el.classList.remove('flash-success', 'flash-error');
+    void el.offsetWidth; // force reflow for re-trigger
+    el.classList.add(success ? 'flash-success' : 'flash-error');
+    el.addEventListener('animationend', () => {
+      el.classList.remove('flash-success', 'flash-error');
+    }, { once: true });
+  }
+
+  // ===== API HELPERS =====
+  function getCurrentImage() {
+    return filteredImages[currentLightboxIndex] ?? null;
+  }
+
+  async function patchImage(key, updates) {
+    const resp = await fetch('/api/dashboard/gallery/image/', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrf() },
+      body: JSON.stringify({ key, ...updates }),
+    });
+    if (!resp.ok) throw new Error('PATCH failed: ' + resp.status);
+    return resp.json();
+  }
+
+  function updateImageInState(key, updates) {
+    const img = allImages.find(i => i.key === key);
+    if (img) Object.assign(img, updates);
+  }
+
+  // ===== FETCH DATA =====
+  async function loadGallery() {
+    try {
+      const resp = await fetch('/api/dashboard/gallery/');
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const data = await resp.json();
+
+      allImages = data.images || [];
+      subfolderTabs = data.subfolder_tabs || [];
+      emotions = data.emotions || [];
+      totalCount = data.total_count || 0;
+
+      buildTabs();
+      buildEmotionChips();
+      buildEmotionDropdown();
+      applyFilters();
+    } catch (err) {
+      grid.textContent = '';
+      const msg = document.createElement('div');
+      msg.className = 'gallery-loading';
+      msg.textContent = 'Failed to load gallery data.';
+      grid.appendChild(msg);
+    }
+  }
+
+  // ===== BUILD TABS =====
+  function buildTabs() {
+    tabBar.textContent = '';
+
+    const allBtn = document.createElement('button');
+    allBtn.className = 'gallery-tab';
+    allBtn.role = 'tab';
+    allBtn.setAttribute('aria-selected', 'true');
+    allBtn.dataset.subfolder = '__all__';
+    allBtn.textContent = 'All ';
+    const allCount = document.createElement('span');
+    allCount.className = 'tab-count';
+    allCount.textContent = totalCount;
+    allBtn.appendChild(allCount);
+    tabBar.appendChild(allBtn);
+
+    for (const tab of subfolderTabs) {
+      const btn = document.createElement('button');
+      btn.className = 'gallery-tab';
+      btn.role = 'tab';
+      btn.setAttribute('aria-selected', 'false');
+      btn.dataset.subfolder = tab.key;
+      btn.textContent = tab.icon + ' ' + tab.label + ' ';
+      const count = document.createElement('span');
+      count.className = 'tab-count';
+      count.textContent = tab.count;
+      btn.appendChild(count);
+      tabBar.appendChild(btn);
+    }
+  }
+
+  // ===== BUILD EMOTION CHIPS =====
+  function buildEmotionChips() {
+    emotionBar.textContent = '';
+
+    const allChip = document.createElement('button');
+    allChip.className = 'gallery-emotion-chip';
+    allChip.dataset.emotion = '__all__';
+    allChip.setAttribute('aria-pressed', 'true');
+    const allDot = document.createElement('span');
+    allDot.className = 'chip-dot';
+    allDot.style.setProperty('--emotion-color', 'var(--cyan)');
+    allChip.appendChild(allDot);
+    allChip.appendChild(document.createTextNode(' All'));
+    emotionBar.appendChild(allChip);
+
+    for (const em of emotions) {
+      const btn = document.createElement('button');
+      btn.className = 'gallery-emotion-chip';
+      btn.dataset.emotion = em.name;
+      btn.setAttribute('aria-pressed', 'false');
+      btn.style.setProperty('--emotion-color', em.color);
+
+      const dot = document.createElement('span');
+      dot.className = 'chip-dot';
+      btn.appendChild(dot);
+      btn.appendChild(document.createTextNode(' ' + em.name + ' '));
+
+      const count = document.createElement('span');
+      count.className = 'tab-count';
+      count.textContent = em.count;
+      btn.appendChild(count);
+
+      emotionBar.appendChild(btn);
+    }
+  }
+
+  // ===== EMOTION DROPDOWN (lightbox) =====
+  function buildEmotionDropdown() {
+    lbEmotionDropdown.textContent = '';
+    for (const [name, color] of Object.entries(EMOTION_COLORS)) {
+      const opt = document.createElement('button');
+      opt.className = 'emotion-option';
+      opt.type = 'button';
+      opt.role = 'option';
+      opt.dataset.emotion = name;
+      opt.style.background = color;
+      opt.textContent = name;
+      lbEmotionDropdown.appendChild(opt);
+    }
+  }
+
+  // ===== FILTER + RENDER =====
+  function applyFilters() {
+    const q = searchQuery.toLowerCase();
+
+    filteredImages = allImages.filter(img => {
+      if (activeSubfolder !== '__all__' && img.display_subfolder !== activeSubfolder) return false;
+      if (activeEmotion !== '__all__' && img.emotion !== activeEmotion) return false;
+      if (q) {
+        const haystack = (img.description + ' ' + img.filename + ' ' + (img.tags || []).join(' ')).toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+
+    renderGrid();
+    updateStats();
+  }
+
+  function renderGrid() {
+    grid.textContent = '';
+
+    if (filteredImages.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'gallery-empty';
+      const p1 = document.createElement('p');
+      p1.textContent = 'No images match these filters';
+      const p2 = document.createElement('p');
+      p2.className = 'empty-hint';
+      p2.textContent = 'Try adjusting your search or clearing filters';
+      empty.appendChild(p1);
+      empty.appendChild(p2);
+      grid.appendChild(empty);
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+
+    for (let i = 0; i < filteredImages.length; i++) {
+      const img = filteredImages[i];
+      const emotionColor = EMOTION_COLORS[img.emotion] || '#00d4ff';
+
+      const card = document.createElement('article');
+      card.className = 'gallery-card';
+      card.role = 'listitem';
+      card.tabIndex = 0;
+      card.dataset.index = String(i);
+
+      const imageWrap = document.createElement('figure');
+      imageWrap.className = 'gallery-card-image';
+
+      const imgEl = document.createElement('img');
+      imgEl.src = img.avatar_url;
+      imgEl.alt = img.description || img.filename;
+      imgEl.loading = 'lazy';
+      imgEl.decoding = 'async';
+      imgEl.width = 200;
+      imgEl.height = 267;
+      imageWrap.appendChild(imgEl);
+
+      const info = document.createElement('div');
+      info.className = 'gallery-card-info';
+
+      const fname = document.createElement('p');
+      fname.className = 'gallery-card-filename';
+      fname.title = img.filename;
+      fname.textContent = img.filename;
+
+      const badge = document.createElement('span');
+      badge.className = 'gallery-card-emotion';
+      badge.style.background = emotionColor;
+      badge.textContent = img.emotion;
+
+      info.appendChild(fname);
+      info.appendChild(badge);
+      card.appendChild(imageWrap);
+      card.appendChild(info);
+      fragment.appendChild(card);
+
+      // Dressing room: hover to preview as avatar
+      card.addEventListener('mouseenter', function() {
+          window.__agentGalleryHover = true;
+          window.__agentAvatarHovering = true;
+          var avatarImg = document.getElementById('avatarImg');
+          if (avatarImg) avatarImg.src = img.avatar_url;
+      });
+      card.addEventListener('mouseleave', function() {
+          window.__agentGalleryHover = false;
+          window.__agentAvatarHovering = false;
+          var avatarImg = document.getElementById('avatarImg');
+          var restoreSrc = window.__agentAvatarBase || '/avatar/01_standing_neutral.png';
+          if (avatarImg) avatarImg.src = restoreSrc;
+      });
+    }
+
+    grid.appendChild(fragment);
+  }
+
+  function updateStats() {
+    statTotal.textContent = totalCount;
+    statShowing.textContent = filteredImages.length;
+
+    const folderTab = subfolderTabs.find(t => t.key === activeSubfolder);
+    statFolder.textContent = activeSubfolder === '__all__' ? 'All' : (folderTab ? folderTab.label : activeSubfolder);
+    statMood.textContent = activeEmotion === '__all__' ? 'All' : activeEmotion;
+  }
+
+  function rebuildCounts() {
+    // Recalculate emotion counts
+    const emotionCounts = {};
+    for (const img of allImages) {
+      emotionCounts[img.emotion] = (emotionCounts[img.emotion] || 0) + 1;
+    }
+    for (const em of emotions) {
+      em.count = emotionCounts[em.name] || 0;
+    }
+    // Remove emotions with 0 count, add new ones
+    emotions = emotions.filter(e => e.count > 0);
+
+    // Recalculate subfolder counts
+    const subCounts = {};
+    for (const img of allImages) {
+      const sf = img.display_subfolder;
+      if (sf) subCounts[sf] = (subCounts[sf] || 0) + 1;
+    }
+    for (const tab of subfolderTabs) {
+      tab.count = subCounts[tab.key] || 0;
+    }
+    totalCount = allImages.length;
+
+    buildTabs();
+    buildEmotionChips();
+    // Restore active tab/emotion selections in rebuilt DOM
+    for (const t of tabBar.querySelectorAll('.gallery-tab')) {
+      t.setAttribute('aria-selected', t.dataset.subfolder === activeSubfolder ? 'true' : 'false');
+    }
+    for (const c of emotionBar.querySelectorAll('.gallery-emotion-chip')) {
+      c.setAttribute('aria-pressed', c.dataset.emotion === activeEmotion ? 'true' : 'false');
+    }
+  }
+
+  // ===== TAB CLICKS =====
+  tabBar.addEventListener('click', (e) => {
+    const btn = e.target.closest('.gallery-tab');
+    if (!btn) return;
+    for (const t of tabBar.querySelectorAll('.gallery-tab')) {
+      t.setAttribute('aria-selected', 'false');
+    }
+    btn.setAttribute('aria-selected', 'true');
+    activeSubfolder = btn.dataset.subfolder;
+    applyFilters();
+  });
+
+  // ===== EMOTION CLICKS =====
+  emotionBar.addEventListener('click', (e) => {
+    const btn = e.target.closest('.gallery-emotion-chip');
+    if (!btn) return;
+    for (const t of emotionBar.querySelectorAll('.gallery-emotion-chip')) {
+      t.setAttribute('aria-pressed', 'false');
+    }
+    btn.setAttribute('aria-pressed', 'true');
+    activeEmotion = btn.dataset.emotion;
+    applyFilters();
+  });
+
+  // ===== SEARCH =====
+  let searchDebounce = null;
+  searchInput.addEventListener('input', () => {
+    clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(() => {
+      searchQuery = searchInput.value.trim();
+      applyFilters();
+    }, 200);
+  });
+
+  // ===== LIGHTBOX =====
+  function renderLightboxTags(img) {
+    lbTags.textContent = '';
+    for (const t of (img.tags || [])) {
+      const span = document.createElement('span');
+      span.className = 'gallery-lb-tag gallery-lb-tag--editable';
+
+      const text = document.createTextNode(t);
+      span.appendChild(text);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.className = 'gallery-lb-tag-remove';
+      removeBtn.type = 'button';
+      removeBtn.setAttribute('aria-label', 'Remove tag ' + t);
+      removeBtn.textContent = '\u00d7';
+      removeBtn.addEventListener('click', () => removeTag(t));
+      span.appendChild(removeBtn);
+
+      lbTags.appendChild(span);
+    }
+  }
+
+  function populateLightbox(index) {
+    const img = filteredImages[index];
+    if (!img) return;
+
+    // Reset any active editing state
+    exitDescriptionEdit();
+    lbEmotionDropdown.setAttribute('aria-expanded', 'false');
+
+    lbImage.src = img.avatar_url;
+    lbImage.alt = img.description || img.filename;
+    lbFilename.textContent = img.filename;
+    lbSubfolder.textContent = img.subfolder || '(root)';
+    lbEmotion.textContent = img.emotion;
+    lbEmotion.style.background = EMOTION_COLORS[img.emotion] || '#00d4ff';
+    lbDescription.textContent = img.description || 'No description available.';
+
+    renderLightboxTags(img);
+    lbTagInput.value = '';
+  }
+
+  function openLightbox(index) {
+    currentLightboxIndex = index;
+    populateLightbox(index);
+    lightbox.showModal();
+  }
+
+  function navigateLightbox(direction) {
+    if (filteredImages.length === 0) return;
+    currentLightboxIndex = (currentLightboxIndex + direction + filteredImages.length) % filteredImages.length;
+    populateLightbox(currentLightboxIndex);
+  }
+
+  // Card click -> open lightbox (event delegation)
+  grid.addEventListener('click', (e) => {
+    const card = e.target.closest('.gallery-card');
+    if (!card) return;
+    openLightbox(parseInt(card.dataset.index, 10));
+  });
+
+  grid.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      const card = e.target.closest('.gallery-card');
+      if (!card) return;
+      e.preventDefault();
+      openLightbox(parseInt(card.dataset.index, 10));
+    }
+  });
+
+  // Lightbox interactions (event delegation)
+  lightbox.addEventListener('click', (e) => {
+    const actionEl = e.target.closest('[data-action]');
+    if (actionEl) {
+      const action = actionEl.dataset.action;
+      if (action === 'close') lightbox.close();
+      else if (action === 'prev') navigateLightbox(-1);
+      else if (action === 'next') navigateLightbox(1);
+      return;
+    }
+    // Close on click outside content
+    if (!e.target.closest('.gallery-lb-content') && !e.target.closest('.emotion-dropdown')) {
+      lightbox.close();
+    }
+  });
+
+  lightbox.addEventListener('keydown', (e) => {
+    // Don't navigate while editing
+    if (e.target.closest('textarea, input')) return;
+    if (e.key === 'ArrowLeft') navigateLightbox(-1);
+    else if (e.key === 'ArrowRight') navigateLightbox(1);
+  });
+
+  // ===== INLINE DESCRIPTION EDITING =====
+  let descriptionEditing = false;
+
+  function enterDescriptionEdit() {
+    const img = getCurrentImage();
+    if (!img || descriptionEditing) return;
+    descriptionEditing = true;
+
+    const currentText = img.description || '';
+    lbDescription.textContent = '';
+    lbDescription.removeAttribute('data-editable');
+
+    const textarea = document.createElement('textarea');
+    textarea.className = 'gallery-lb-description--editing';
+    textarea.value = currentText;
+    textarea.setAttribute('aria-label', 'Edit description');
+
+    const actions = document.createElement('div');
+    actions.className = 'edit-actions';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.className = 'edit-btn edit-btn--save';
+    saveBtn.type = 'button';
+    saveBtn.textContent = 'Save';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.className = 'edit-btn';
+    cancelBtn.type = 'button';
+    cancelBtn.textContent = 'Cancel';
+
+    actions.appendChild(saveBtn);
+    actions.appendChild(cancelBtn);
+
+    lbDescription.appendChild(textarea);
+    lbDescription.appendChild(actions);
+    textarea.focus();
+
+    saveBtn.addEventListener('click', async () => {
+      const newDesc = textarea.value.trim();
+      try {
+        await patchImage(img.key, { description: newDesc });
+        img.description = newDesc;
+        updateImageInState(img.key, { description: newDesc });
+        exitDescriptionEdit();
+        lbDescription.textContent = newDesc || 'No description available.';
+        flash(lbDescription, true);
+      } catch {
+        flash(textarea, false);
+      }
+    });
+
+    cancelBtn.addEventListener('click', () => {
+      exitDescriptionEdit();
+      lbDescription.textContent = img.description || 'No description available.';
+    });
+
+    textarea.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        cancelBtn.click();
+      }
+    });
+  }
+
+  function exitDescriptionEdit() {
+    descriptionEditing = false;
+    lbDescription.setAttribute('data-editable', '');
+  }
+
+  lbDescription.addEventListener('click', (e) => {
+    if (e.target.closest('textarea, .edit-actions')) return;
+    enterDescriptionEdit();
+  });
+
+  // ===== EMOTION EDITING =====
+  function toggleEmotionDropdown() {
+    const expanded = lbEmotionDropdown.getAttribute('aria-expanded') === 'true';
+    lbEmotionDropdown.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+  }
+
+  lbEmotion.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleEmotionDropdown();
+  });
+
+  lbEmotion.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggleEmotionDropdown();
+    }
+  });
+
+  lbEmotionDropdown.addEventListener('click', async (e) => {
+    const opt = e.target.closest('.emotion-option');
+    if (!opt) return;
+    const newEmotion = opt.dataset.emotion;
+    const img = getCurrentImage();
+    if (!img || img.emotion === newEmotion) {
+      lbEmotionDropdown.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    try {
+      await patchImage(img.key, { emotion: newEmotion });
+      img.emotion = newEmotion;
+      updateImageInState(img.key, { emotion: newEmotion });
+      lbEmotion.textContent = newEmotion;
+      lbEmotion.style.background = EMOTION_COLORS[newEmotion] || '#00d4ff';
+      lbEmotionDropdown.setAttribute('aria-expanded', 'false');
+      flash(lbEmotion, true);
+      rebuildCounts();
+      applyFilters();
+    } catch {
+      flash(lbEmotion, false);
+    }
+  });
+
+  // Close dropdown when clicking elsewhere in lightbox
+  lightbox.addEventListener('click', (e) => {
+    if (!e.target.closest('.gallery-lb-emotion-wrap')) {
+      lbEmotionDropdown.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  // ===== TAG EDITING =====
+  async function removeTag(tagName) {
+    const img = getCurrentImage();
+    if (!img) return;
+    const newTags = (img.tags || []).filter(t => t !== tagName);
+    try {
+      await patchImage(img.key, { tags: newTags });
+      img.tags = newTags;
+      updateImageInState(img.key, { tags: newTags });
+      renderLightboxTags(img);
+      flash(lbTags, true);
+    } catch {
+      flash(lbTags, false);
+    }
+  }
+
+  async function addTag() {
+    const img = getCurrentImage();
+    if (!img) return;
+    const tag = lbTagInput.value.trim().toLowerCase();
+    if (!tag) return;
+    if ((img.tags || []).includes(tag)) {
+      lbTagInput.value = '';
+      return;
+    }
+    const newTags = [...(img.tags || []), tag];
+    try {
+      await patchImage(img.key, { tags: newTags });
+      img.tags = newTags;
+      updateImageInState(img.key, { tags: newTags });
+      renderLightboxTags(img);
+      lbTagInput.value = '';
+      flash(lbTags, true);
+    } catch {
+      flash(lbTagInput, false);
+    }
+  }
+
+  lbTagAddBtn.addEventListener('click', addTag);
+  lbTagInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addTag();
+    }
+  });
+
+  // ===== DELETE =====
+  lbDeleteBtn.addEventListener('click', async () => {
+    const img = getCurrentImage();
+    if (!img) return;
+    if (!confirm('Delete "' + img.filename + '"? This cannot be undone.')) return;
+
+    try {
+      const resp = await fetch('/api/dashboard/gallery/image/', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrf() },
+        body: JSON.stringify({ key: img.key }),
+      });
+      if (!resp.ok) throw new Error('DELETE failed: ' + resp.status);
+
+      allImages = allImages.filter(i => i.key !== img.key);
+      rebuildCounts();
+      applyFilters();
+      lightbox.close();
+    } catch {
+      flash(lbDeleteBtn, false);
+    }
+  });
+
+  // ===== UPLOAD =====
+  uploadOpenBtn.addEventListener('click', () => {
+    // Populate subfolder dropdown
+    uploadSubfolder.textContent = '';
+    for (const tab of subfolderTabs) {
+      const opt = document.createElement('option');
+      opt.value = tab.key;
+      opt.textContent = tab.label;
+      uploadSubfolder.appendChild(opt);
+    }
+
+    // Populate emotion dropdown
+    uploadEmotion.textContent = '';
+    for (const name of Object.keys(EMOTION_COLORS)) {
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      uploadEmotion.appendChild(opt);
+    }
+
+    uploadForm.reset();
+    uploadDialog.showModal();
+  });
+
+  uploadCancelBtn.addEventListener('click', () => {
+    uploadDialog.close();
+  });
+
+  uploadDialog.addEventListener('click', (e) => {
+    if (!e.target.closest('.upload-dialog-inner')) {
+      uploadDialog.close();
+    }
+  });
+
+  uploadForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const submitBtn = document.getElementById('upload-submit-btn');
+    const fileInput = document.getElementById('upload-file');
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Uploading...';
+
+    const formData = new FormData();
+    formData.append('image', file);
+    formData.append('subfolder', uploadSubfolder.value);
+    formData.append('description', document.getElementById('upload-description').value);
+    formData.append('emotion', uploadEmotion.value);
+    const tagsStr = document.getElementById('upload-tags').value;
+    formData.append('tags', tagsStr);
+
+    try {
+      const resp = await fetch('/api/dashboard/gallery/upload/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCsrf() },
+        body: formData,
+      });
+      if (!resp.ok) throw new Error('Upload failed: ' + resp.status);
+
+      uploadDialog.close();
+      // Re-fetch to get consistent state
+      await loadGallery();
+    } catch {
+      flash(submitBtn, false);
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Upload';
+    }
+  });
+
+  // ===== INIT =====
+  loadGallery();
+
+})();
+</script>
+{% endblock %}

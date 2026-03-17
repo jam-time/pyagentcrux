@@ -1,0 +1,132 @@
+# pyagentcrux Agent Configuration
+# Copy this file and customize for your agent.
+# Pass to start.sh: bash start.sh /path/to/my_agent.yaml
+
+agent_name: MyAgent
+operator_name: Operator
+
+# ---------------------------------------------------------------------------
+# Identity — seed traits are immutable DNA. Living identity evolves at runtime.
+# ---------------------------------------------------------------------------
+
+identity:
+  seed:
+    core_personality: >
+      Describe your agent's core personality traits here.
+    relationship: working relationship
+
+# Vault key names for operator contact info (stored in encrypted vault)
+vault_keys:
+  operator_email: operator_email
+  operator_phone: operator_phone
+
+# ---------------------------------------------------------------------------
+# Controllers — generic event triggers (device events, HTTP endpoints, or both)
+# ---------------------------------------------------------------------------
+
+controllers: []
+  # - name: "Example Event"
+  #   endpoint: example
+  #   prompt: "Something happened!"
+  #   escalation: 0.5
+
+# Social cortex -- outreach preferences injected into the proactive texting prompt
+social_cortex:
+  outreach_preferences: []
+
+# ---------------------------------------------------------------------------
+# Brain thresholds — tunable constants per region. All values have safe
+# defaults in code, so any key can be omitted here.
+# ---------------------------------------------------------------------------
+
+brain:
+  thresholds: {}
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+
+paths:
+  agent_dir: /path/to/your/agent/data
+  state_dir: /path/to/your/agent/data/brain-state
+  free_time_dir: /path/to/your/agent/data/free_time
+
+# ---------------------------------------------------------------------------
+# Inference
+# ---------------------------------------------------------------------------
+
+inference:
+  backend: ollama
+  ollama_url: http://localhost:11434
+
+# ---------------------------------------------------------------------------
+# Models
+# ---------------------------------------------------------------------------
+
+models:
+  pfc: qwen2.5:7b
+  pulse: claude-sonnet-4-6
+
+# ---------------------------------------------------------------------------
+# Knowledge Base
+# ---------------------------------------------------------------------------
+
+kb:
+  data_dir: /path/to/your/agent/kb_data
+
+# ---------------------------------------------------------------------------
+# Hubitat (optional — smart home integration)
+# ---------------------------------------------------------------------------
+
+hubitat:
+  url: ''
+  token: ''
+
+# ---------------------------------------------------------------------------
+# IMAP (optional — email monitoring)
+# ---------------------------------------------------------------------------
+
+imap:
+  host: ''
+  username: ''
+  password: ''
+
+# ---------------------------------------------------------------------------
+# SMTP (optional — email sending)
+# ---------------------------------------------------------------------------
+
+smtp:
+  host: smtp.gmail.com
+  port: 587
+  username: ''
+  password: ''
+
+# ---------------------------------------------------------------------------
+# SMS (optional — text messaging via carrier gateway)
+# ---------------------------------------------------------------------------
+
+sms:
+  sender: ''
+  carrier_gateway: ''
+  recipient: ''
+
+# ---------------------------------------------------------------------------
+# Continuous Brain — Mamba SSM regions on dedicated GPU (optional)
+# ---------------------------------------------------------------------------
+
+# brain:
+#   continuous:
+#     enabled: false
+#     device: "cuda:1"
+#     checkpoint_dir: "/path/to/agent/brain-state/mamba_checkpoints"
+#     checkpoint_interval: 300
+#     regions:
+#       - amygdala
+#       - sensory
+#       - thalamus
+#       - temporal_cortex
+#     models:
+#       amygdala: state-spaces/mamba-130m-hf
+#       sensory: state-spaces/mamba-130m-hf
+#       thalamus: state-spaces/mamba-130m-hf
+#       temporal_cortex: state-spaces/mamba-370m-hf

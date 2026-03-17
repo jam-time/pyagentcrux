@@ -1,0 +1,27 @@
+#!/bin/bash
+# Pre-commit hook: reject sensitive files
+
+BLOCKED_PATTERNS=(
+    '\.env$'
+    '\.env\.'
+    '\.key$'
+    '\.pem$'
+    '\.enc$'
+    'db\.sqlite3'
+    'secrets\.yaml'
+    'secrets\.json'
+    'credentials\.json'
+    'agent_config\.yaml'
+)
+
+STAGED=$(git diff --cached --name-only --diff-filter=ACR)
+
+for file in $STAGED; do
+    for pattern in "${BLOCKED_PATTERNS[@]}"; do
+        if echo "$file" | grep -qE "$pattern"; then
+            echo "BLOCKED: '$file' matches sensitive pattern '$pattern'"
+            echo "If intentional, use: git commit --no-verify"
+            exit 1
+        fi
+    done
+done

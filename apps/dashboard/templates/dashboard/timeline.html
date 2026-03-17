@@ -1,0 +1,920 @@
+{% extends "dashboard/base.html" %}
+
+{% block title %}Timeline — pyagentcrux{% endblock %}
+{% block nav_timeline %}nav-link--active{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ===== Timeline Container ===== */
+.tl-container {
+    max-width: 1400px;
+    margin-inline: auto;
+    padding: var(--spacing-lg);
+}
+
+/* ===== Header ===== */
+.tl-header {
+    display: flex;
+    align-items: baseline;
+    gap: var(--spacing-md);
+    margin-block-end: var(--spacing-lg);
+    flex-wrap: wrap;
+}
+
+.tl-title {
+    font-size: 1.5rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, var(--cyan), var(--amber));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.tl-meta {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text-dim);
+}
+
+/* ===== Panel Card ===== */
+.panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-md);
+    padding: var(--spacing-lg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.panel-heading {
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    margin-block-end: var(--spacing-md);
+}
+
+/* ===== Top Row Grid ===== */
+.tl-top-row {
+    display: grid;
+    grid-template-columns: 1fr 280px;
+    gap: var(--spacing-lg);
+    margin-block-end: var(--spacing-lg);
+}
+
+@media (max-width: 960px) {
+    .tl-top-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ===== Chart Area ===== */
+.tl-chart-wrap {
+    position: relative;
+    height: 320px;
+}
+
+/* ===== Custom Legend ===== */
+.tl-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm) var(--spacing-md);
+    margin-block-start: var(--spacing-md);
+}
+
+.tl-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+    transition: opacity 0.2s;
+    user-select: none;
+}
+
+.tl-legend-item.hidden {
+    opacity: 0.3;
+}
+
+.tl-legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+/* ===== Sidebar ===== */
+.tl-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+}
+
+/* ===== Current State Bars ===== */
+.tl-bar-row {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    margin-block-end: 0.6rem;
+}
+
+.tl-bar-row:last-child {
+    margin-block-end: 0;
+}
+
+.tl-bar-label {
+    width: 70px;
+    text-align: end;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+}
+
+.tl-bar-track {
+    flex: 1;
+    height: 14px;
+    background: rgba(255, 255, 255, 0.04);
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.tl-bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    width: 0;
+}
+
+.tl-bar-value {
+    width: 36px;
+    text-align: end;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-primary);
+    flex-shrink: 0;
+}
+
+/* ===== Session Info ===== */
+.tl-stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-block: 0.3rem;
+    border-bottom: 1px solid var(--border-glass);
+}
+
+.tl-stat-row:last-child {
+    border-bottom: none;
+}
+
+.tl-stat-label {
+    font-size: 0.75rem;
+    color: var(--text-dim);
+}
+
+.tl-stat-value {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text-primary);
+}
+
+.tl-badge {
+    display: inline-block;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.tl-badge--active {
+    color: var(--green);
+    background: rgba(102, 255, 170, 0.12);
+}
+
+.tl-badge--idle {
+    color: var(--amber);
+    background: rgba(212, 163, 115, 0.12);
+}
+
+.tl-badge--absent {
+    color: var(--text-dim);
+    background: rgba(232, 234, 246, 0.05);
+}
+
+/* ===== Conversation Band ===== */
+.tl-conv-panel {
+    margin-block-end: var(--spacing-lg);
+}
+
+.tl-conv-band {
+    display: flex;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    background: rgba(255, 255, 255, 0.02);
+    overflow: hidden;
+}
+
+.tl-conv-segment {
+    position: relative;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    cursor: default;
+    transition: filter 0.15s;
+    min-width: 2px;
+}
+
+.tl-conv-segment:hover {
+    filter: brightness(1.3);
+}
+
+.tl-conv-segment-label {
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-inline: 0.3rem;
+}
+
+.tl-conv-axis {
+    display: flex;
+    justify-content: space-between;
+    margin-block-start: 0.35rem;
+}
+
+.tl-conv-axis-label {
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    color: var(--text-dim);
+}
+
+/* ===== Region Heatmap ===== */
+.tl-heatmap-panel {
+    margin-block-end: var(--spacing-lg);
+}
+
+.tl-heatmap-scroll {
+    overflow-x: auto;
+}
+
+.tl-heatmap-row {
+    display: flex;
+    align-items: center;
+    margin-block-end: 1px;
+}
+
+.tl-heatmap-label {
+    width: 130px;
+    flex-shrink: 0;
+    text-align: end;
+    padding-inline-end: var(--spacing-sm);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+}
+
+.tl-heatmap-cells {
+    display: flex;
+    flex: 1;
+    gap: 1px;
+}
+
+.tl-heatmap-cell {
+    flex: 1;
+    min-width: 3px;
+    max-width: 20px;
+    height: 20px;
+    border-radius: 2px;
+    transition: transform 0.1s;
+    cursor: default;
+}
+
+.tl-heatmap-cell:hover {
+    transform: scaleY(1.3);
+}
+
+.tl-heatmap-axis {
+    display: flex;
+    margin-block-start: 0.35rem;
+    padding-inline-start: 130px;
+}
+
+.tl-heatmap-axis-label {
+    flex: 1;
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    text-align: start;
+}
+
+/* ===== Tooltip ===== */
+.tl-tooltip {
+    position: fixed;
+    background: var(--bg-card);
+    border: 1px solid var(--cyan);
+    border-radius: 6px;
+    padding: 0.5rem 0.65rem;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-primary);
+    max-width: 250px;
+    z-index: 500;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.12s;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4), 0 0 8px var(--cyan-glow);
+    line-height: 1.5;
+}
+
+.tl-tooltip.visible {
+    opacity: 1;
+}
+
+/* ===== Empty State ===== */
+.tl-empty {
+    padding: var(--spacing-xl);
+    text-align: center;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="tl-container">
+    <header class="tl-header">
+        <h1 class="tl-title">Brain Timeline</h1>
+        <span class="tl-meta" id="tlMeta">-- signals</span>
+    </header>
+
+    <section class="tl-top-row">
+        <article class="panel" id="chartPanel">
+            <h2 class="panel-heading">Emotional Architecture</h2>
+            <div class="tl-chart-wrap">
+                <canvas id="emotionChart"></canvas>
+            </div>
+            <div class="tl-legend" id="chartLegend"></div>
+        </article>
+
+        <aside class="tl-sidebar">
+            <article class="panel" id="currentStatePanel">
+                <h2 class="panel-heading">Current State</h2>
+                <div id="currentBars"></div>
+            </article>
+            <article class="panel" id="sessionInfoPanel">
+                <h2 class="panel-heading">Session Info</h2>
+                <div id="sessionInfo"></div>
+            </article>
+        </aside>
+    </section>
+
+    <section class="panel tl-conv-panel" id="convBandPanel">
+        <h2 class="panel-heading">Conversation State</h2>
+        <div class="tl-conv-band" id="convBand"></div>
+        <div class="tl-conv-axis" id="convAxis"></div>
+    </section>
+
+    <section class="panel tl-heatmap-panel" id="heatmapPanel">
+        <h2 class="panel-heading">Region Activity</h2>
+        <div class="tl-heatmap-scroll" id="heatmapScroll"></div>
+        <div class="tl-heatmap-axis" id="heatmapAxis"></div>
+    </section>
+
+    <div class="tl-tooltip" id="tooltip"></div>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+    'use strict';
+
+    /* ===== Constants ===== */
+    var ENDPOINTS = {
+        emotional: '/api/dashboard/timeline/emotional/',
+        activity: '/api/dashboard/timeline/activity/',
+    };
+
+    var POLL_MS = 10000;
+
+    var DIMENSIONS = [
+        { key: 'valence',    label: 'Valence',    color: '#4fc3f7' },
+        { key: 'arousal',    label: 'Arousal',     color: '#ef5350' },
+        { key: 'curiosity',  label: 'Curiosity',   color: '#ffb74d' },
+        { key: 'warmth',     label: 'Warmth',      color: '#e91e63' },
+        { key: 'desire',     label: 'Desire',      color: '#ce93d8' },
+        { key: 'creativity', label: 'Creativity',  color: '#66bb6a' },
+    ];
+
+    var CONV_COLORS = {
+        active: 'rgba(102, 187, 106, 0.35)',
+        idle:   'rgba(255, 183, 77, 0.2)',
+        absent: 'rgba(120, 100, 140, 0.08)',
+    };
+
+    /* ===== DOM refs ===== */
+    var $meta          = document.getElementById('tlMeta');
+    var $chartCanvas   = document.getElementById('emotionChart');
+    var $chartLegend   = document.getElementById('chartLegend');
+    var $currentBars   = document.getElementById('currentBars');
+    var $sessionInfo   = document.getElementById('sessionInfo');
+    var $convBand      = document.getElementById('convBand');
+    var $convAxis      = document.getElementById('convAxis');
+    var $heatmapScroll = document.getElementById('heatmapScroll');
+    var $heatmapAxis   = document.getElementById('heatmapAxis');
+    var $tooltip       = document.getElementById('tooltip');
+
+    /* ===== Chart instance ===== */
+    var chart = null;
+    var barsBuilt = false;
+
+    /* ===== Tooltip helpers ===== */
+    function showTooltip(e, text) {
+        $tooltip.textContent = text;
+        $tooltip.classList.add('visible');
+        positionTooltip(e);
+    }
+
+    function showTooltipLines(e, lines) {
+        $tooltip.textContent = '';
+        for (var i = 0; i < lines.length; i++) {
+            if (i > 0) {
+                $tooltip.appendChild(document.createElement('br'));
+            }
+            $tooltip.appendChild(document.createTextNode(lines[i]));
+        }
+        $tooltip.classList.add('visible');
+        positionTooltip(e);
+    }
+
+    function positionTooltip(e) {
+        var pad = 12;
+        var x = e.clientX + pad;
+        var y = e.clientY + pad;
+        var rect = $tooltip.getBoundingClientRect();
+        if (x + rect.width > window.innerWidth - pad) {
+            x = e.clientX - rect.width - pad;
+        }
+        if (y + rect.height > window.innerHeight - pad) {
+            y = e.clientY - rect.height - pad;
+        }
+        $tooltip.style.left = x + 'px';
+        $tooltip.style.top = y + 'px';
+    }
+
+    function hideTooltip() {
+        $tooltip.classList.remove('visible');
+    }
+
+    /* ===== Formatting ===== */
+    function fmtTime(ts) {
+        var d = new Date(ts * 1000);
+        var h = d.getHours().toString().padStart(2, '0');
+        var m = d.getMinutes().toString().padStart(2, '0');
+        return h + ':' + m;
+    }
+
+    function fmtRelative(ts) {
+        var diff = Math.floor(Date.now() / 1000 - ts);
+        if (diff < 60) return diff + 's ago';
+        if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+        return Math.floor(diff / 3600) + 'h ' + Math.floor((diff % 3600) / 60) + 'm ago';
+    }
+
+    function fmtUptime(seconds) {
+        if (seconds == null) return '--';
+        var h = Math.floor(seconds / 3600);
+        var m = Math.floor((seconds % 3600) / 60);
+        if (h > 0) return h + 'h ' + m + 'm';
+        return m + 'm';
+    }
+
+    /* ===== Data fetching ===== */
+    function fetchData() {
+        return Promise.all([
+            fetch(ENDPOINTS.emotional),
+            fetch(ENDPOINTS.activity),
+        ]).then(function (responses) {
+            return Promise.all([responses[0].json(), responses[1].json()]);
+        }).then(function (data) {
+            return { emotional: data[0], activity: data[1] };
+        });
+    }
+
+    /* ===== Chart setup ===== */
+    function buildChart(emotional) {
+        var points = emotional.history || [];
+        var labels = points.map(function (p) { return fmtTime(p.timestamp); });
+
+        var datasets = DIMENSIONS.map(function (dim) {
+            return {
+                label: dim.label,
+                data: points.map(function (p) { return p[dim.key] != null ? p[dim.key] : null; }),
+                borderColor: dim.color,
+                backgroundColor: dim.color,
+                borderWidth: 2,
+                tension: 0.4,
+                fill: false,
+                pointRadius: points.length < 30 ? 4 : 2,
+                pointHoverRadius: 6,
+            };
+        });
+
+        if (chart) {
+            chart.data.labels = labels;
+            chart.data.datasets.forEach(function (ds, i) {
+                ds.data = datasets[i].data;
+                ds.pointRadius = datasets[i].pointRadius;
+            });
+            chart.update('none');
+            return;
+        }
+
+        chart = new Chart($chartCanvas, {
+            type: 'line',
+            data: { labels: labels, datasets: datasets },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {
+                    mode: 'index',
+                    intersect: false,
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: '#16213e',
+                        borderColor: '#00d4ff',
+                        borderWidth: 1,
+                        titleFont: { family: "'Cascadia Code', 'Fira Code', monospace", size: 11 },
+                        bodyFont: { family: "'Cascadia Code', 'Fira Code', monospace", size: 11 },
+                        titleColor: '#e8eaf6',
+                        bodyColor: 'rgba(232,234,246,0.7)',
+                        padding: 10,
+                        cornerRadius: 6,
+                        callbacks: {
+                            title: function (items) {
+                                if (!items.length) return '';
+                                var idx = items[0].dataIndex;
+                                var p = (emotional.history || [])[idx];
+                                if (!p) return items[0].label;
+                                return fmtTime(p.timestamp) + '  (' + fmtRelative(p.timestamp) + ')';
+                            },
+                            label: function (ctx) {
+                                return ctx.dataset.label + ': ' + (ctx.parsed.y != null ? ctx.parsed.y.toFixed(2) : '--');
+                            },
+                        },
+                    },
+                },
+                scales: {
+                    x: {
+                        ticks: {
+                            color: 'rgba(232,234,246,0.3)',
+                            maxTicksLimit: 12,
+                            maxRotation: 0,
+                            font: { family: "'Cascadia Code', 'Fira Code', monospace", size: 10 },
+                        },
+                        grid: { color: 'rgba(0,212,255,0.06)' },
+                    },
+                    y: {
+                        min: 0,
+                        max: 1,
+                        ticks: {
+                            stepSize: 0.2,
+                            color: 'rgba(232,234,246,0.3)',
+                            font: { family: "'Cascadia Code', 'Fira Code', monospace", size: 10 },
+                        },
+                        grid: { color: 'rgba(0,212,255,0.06)' },
+                    },
+                },
+                animation: { duration: 400 },
+            },
+        });
+
+        buildLegend();
+    }
+
+    function buildLegend() {
+        $chartLegend.textContent = '';
+        DIMENSIONS.forEach(function (dim, i) {
+            var item = document.createElement('span');
+            item.className = 'tl-legend-item';
+
+            var dot = document.createElement('span');
+            dot.className = 'tl-legend-dot';
+            dot.style.backgroundColor = dim.color;
+            item.appendChild(dot);
+
+            item.appendChild(document.createTextNode(dim.label));
+
+            item.addEventListener('click', function () {
+                if (!chart) return;
+                var meta = chart.getDatasetMeta(i);
+                meta.hidden = !meta.hidden;
+                item.classList.toggle('hidden', meta.hidden);
+                chart.update();
+            });
+
+            $chartLegend.appendChild(item);
+        });
+    }
+
+    /* ===== Current State Bars ===== */
+    function buildCurrentState(emotional) {
+        var current = emotional.current || {};
+
+        if (!barsBuilt) {
+            $currentBars.textContent = '';
+
+            if (Object.keys(current).length === 0) {
+                var empty = document.createElement('div');
+                empty.className = 'tl-empty';
+                empty.textContent = 'No emotional data yet';
+                $currentBars.appendChild(empty);
+                return;
+            }
+
+            DIMENSIONS.forEach(function (dim) {
+                var row = document.createElement('div');
+                row.className = 'tl-bar-row';
+
+                var label = document.createElement('span');
+                label.className = 'tl-bar-label';
+                label.textContent = dim.label;
+                row.appendChild(label);
+
+                var track = document.createElement('div');
+                track.className = 'tl-bar-track';
+
+                var fill = document.createElement('div');
+                fill.className = 'tl-bar-fill';
+                fill.dataset.dim = dim.key;
+                fill.style.backgroundColor = dim.color;
+                track.appendChild(fill);
+                row.appendChild(track);
+
+                var value = document.createElement('span');
+                value.className = 'tl-bar-value';
+                value.dataset.dimVal = dim.key;
+                row.appendChild(value);
+
+                $currentBars.appendChild(row);
+            });
+
+            barsBuilt = true;
+        }
+
+        /* If we had empty state but now have data, rebuild */
+        if (!$currentBars.querySelector('[data-dim]') && Object.keys(current).length > 0) {
+            barsBuilt = false;
+            buildCurrentState(emotional);
+            return;
+        }
+
+        /* Animate fills */
+        requestAnimationFrame(function () {
+            DIMENSIONS.forEach(function (dim) {
+                var val = current[dim.key] != null ? current[dim.key] : 0;
+                var fill = $currentBars.querySelector('[data-dim="' + dim.key + '"]');
+                var valEl = $currentBars.querySelector('[data-dim-val="' + dim.key + '"]');
+                if (fill) fill.style.width = (val * 100) + '%';
+                if (valEl) valEl.textContent = val.toFixed(2);
+            });
+        });
+    }
+
+    /* ===== Session Info ===== */
+    function buildSessionInfo(emotional) {
+        var session = emotional.session || {};
+        $sessionInfo.textContent = '';
+
+        var convState = (session.conversation_state || 'absent').toLowerCase();
+
+        var rows = [
+            { label: 'Conversation', value: convState, isBadge: true },
+            { label: 'Tone',         value: session.tone || '--' },
+            { label: 'Topic',        value: session.topic || '--' },
+            { label: 'Uptime',       value: fmtUptime(session.uptime_seconds) },
+            { label: 'Signals',      value: String(session.signal_count != null ? session.signal_count : '--') },
+        ];
+
+        rows.forEach(function (r) {
+            var row = document.createElement('div');
+            row.className = 'tl-stat-row';
+
+            var lbl = document.createElement('span');
+            lbl.className = 'tl-stat-label';
+            lbl.textContent = r.label;
+            row.appendChild(lbl);
+
+            if (r.isBadge) {
+                var badge = document.createElement('span');
+                badge.className = 'tl-badge tl-badge--' + r.value;
+                badge.textContent = r.value;
+                row.appendChild(badge);
+            } else {
+                var val = document.createElement('span');
+                val.className = 'tl-stat-value';
+                val.textContent = r.value;
+                row.appendChild(val);
+            }
+
+            $sessionInfo.appendChild(row);
+        });
+    }
+
+    /* ===== Conversation Band ===== */
+    function buildConvBand(emotional) {
+        var segments = emotional.conversation_segments || [];
+        $convBand.textContent = '';
+        $convAxis.textContent = '';
+
+        if (segments.length === 0) {
+            var empty = document.createElement('div');
+            empty.className = 'tl-empty';
+            empty.textContent = 'No conversation data yet';
+            empty.style.width = '100%';
+            $convBand.appendChild(empty);
+            return;
+        }
+
+        var tStart = segments[0].start;
+        var tEnd = segments[segments.length - 1].end;
+        var span = tEnd - tStart;
+        if (span <= 0) span = 1;
+
+        segments.forEach(function (seg) {
+            var pct = ((seg.end - seg.start) / span) * 100;
+            var div = document.createElement('div');
+            div.className = 'tl-conv-segment';
+            div.style.width = pct + '%';
+            div.style.backgroundColor = CONV_COLORS[seg.state] || CONV_COLORS.absent;
+
+            if (seg.state === 'active' && seg.tone && pct > 8) {
+                var lbl = document.createElement('span');
+                lbl.className = 'tl-conv-segment-label';
+                lbl.textContent = seg.tone;
+                div.appendChild(lbl);
+            }
+
+            (function (s) {
+                div.addEventListener('mouseenter', function (e) {
+                    var lines = [
+                        fmtTime(s.start) + ' \u2013 ' + fmtTime(s.end),
+                        'State: ' + s.state,
+                    ];
+                    if (s.tone) lines.push('Tone: ' + s.tone);
+                    if (s.topic) lines.push('Topic: ' + s.topic);
+                    showTooltipLines(e, lines);
+                });
+                div.addEventListener('mousemove', positionTooltip);
+                div.addEventListener('mouseleave', hideTooltip);
+            })(seg);
+
+            $convBand.appendChild(div);
+        });
+
+        /* Time axis — 8 labels */
+        var axisCount = 8;
+        for (var i = 0; i < axisCount; i++) {
+            var ts = tStart + (span / (axisCount - 1)) * i;
+            var lbl = document.createElement('span');
+            lbl.className = 'tl-conv-axis-label';
+            lbl.textContent = fmtTime(ts);
+            $convAxis.appendChild(lbl);
+        }
+    }
+
+    /* ===== Region Heatmap ===== */
+    function buildHeatmap(activity) {
+        var regions = activity.regions || {};
+        var regionNames = Object.keys(regions);
+        $heatmapScroll.textContent = '';
+        $heatmapAxis.textContent = '';
+
+        if (regionNames.length === 0) {
+            var empty = document.createElement('div');
+            empty.className = 'tl-empty';
+            empty.textContent = 'No region activity yet';
+            $heatmapScroll.appendChild(empty);
+            return;
+        }
+
+        /* Find global max */
+        var globalMax = 1;
+        regionNames.forEach(function (name) {
+            var cells = regions[name];
+            for (var i = 0; i < cells.length; i++) {
+                if (cells[i].count > globalMax) globalMax = cells[i].count;
+            }
+        });
+
+        regionNames.forEach(function (name) {
+            var row = document.createElement('div');
+            row.className = 'tl-heatmap-row';
+
+            var label = document.createElement('span');
+            label.className = 'tl-heatmap-label';
+            label.textContent = name.replace(/_/g, ' ');
+            row.appendChild(label);
+
+            var cellsWrap = document.createElement('div');
+            cellsWrap.className = 'tl-heatmap-cells';
+
+            regions[name].forEach(function (cell) {
+                var el = document.createElement('div');
+                el.className = 'tl-heatmap-cell';
+                var ratio = cell.count / globalMax;
+                var alpha = cell.count === 0 ? 0.03 : 0.15 + ratio * 0.85;
+                el.style.backgroundColor = 'rgba(0, 212, 255, ' + alpha.toFixed(3) + ')';
+                if (ratio > 0.7) {
+                    el.style.boxShadow = '0 0 6px rgba(0, 212, 255, ' + (ratio * 0.4).toFixed(2) + ')';
+                }
+
+                (function (n, c) {
+                    el.addEventListener('mouseenter', function (e) {
+                        showTooltip(e, n.replace(/_/g, ' ') + ' @ ' + fmtTime(c.timestamp) + ': ' + c.count + ' signals');
+                    });
+                    el.addEventListener('mousemove', positionTooltip);
+                    el.addEventListener('mouseleave', hideTooltip);
+                })(name, cell);
+
+                cellsWrap.appendChild(el);
+            });
+
+            row.appendChild(cellsWrap);
+            $heatmapScroll.appendChild(row);
+        });
+
+        /* Time axis from first region */
+        var firstRegion = regions[regionNames[0]] || [];
+        if (firstRegion.length > 0) {
+            var tStart = firstRegion[0].timestamp;
+            var tEnd = firstRegion[firstRegion.length - 1].timestamp;
+            var span = tEnd - tStart;
+            if (span <= 0) span = 1;
+            var axisCount = Math.min(8, firstRegion.length);
+
+            for (var i = 0; i < axisCount; i++) {
+                var ts = tStart + (span / Math.max(1, axisCount - 1)) * i;
+                var lbl = document.createElement('span');
+                lbl.className = 'tl-heatmap-axis-label';
+                lbl.textContent = fmtTime(ts);
+                $heatmapAxis.appendChild(lbl);
+            }
+        }
+    }
+
+    /* ===== Meta line ===== */
+    function updateMeta(emotional) {
+        var history = emotional.history || [];
+        var count = history.length;
+        if (count === 0) {
+            $meta.textContent = '0 signals';
+            return;
+        }
+        var tStart = fmtTime(history[0].timestamp);
+        var tEnd = fmtTime(history[history.length - 1].timestamp);
+        $meta.textContent = count + ' signals \u00b7 ' + tStart + ' \u2013 ' + tEnd;
+    }
+
+    /* ===== Main update loop ===== */
+    function update() {
+        fetchData().then(function (result) {
+            updateMeta(result.emotional);
+            buildChart(result.emotional);
+            buildCurrentState(result.emotional);
+            buildSessionInfo(result.emotional);
+            buildConvBand(result.emotional);
+            buildHeatmap(result.activity);
+        }).catch(function (err) {
+            console.error('[timeline] fetch error:', err);
+        });
+    }
+
+    /* Initial load */
+    update();
+
+    /* Poll */
+    var pollTimer = setInterval(update, POLL_MS);
+
+    /* Cleanup on nav away */
+    window.addEventListener('beforeunload', function () {
+        if (pollTimer) clearInterval(pollTimer);
+    });
+})();
+</script>
+{% endblock %}

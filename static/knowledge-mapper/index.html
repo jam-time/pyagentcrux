@@ -1,0 +1,1785 @@
+<!DOCTYPE html>
+<html lang="en" data-phase="checklist">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Knowledge Mapper</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<style>
+/* ===== LAYER STRUCTURE ===== */
+@layer reset, tokens, base, layout, components, graph, phases, animations, responsive;
+
+@layer reset {
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  button { font: inherit; color: inherit; cursor: pointer; border: none; background: none; }
+  ul, ol { list-style: none; }
+}
+
+@layer tokens {
+  :root {
+    /* Palette */
+    --color-bg: #0a0a14;
+    --color-bg-elevated: #12121f;
+    --color-bg-card: #1a1a2e;
+    --color-bg-card-hover: #22223a;
+    --color-text: #e0e0e0;
+    --color-text-dim: #8888a0;
+    --color-text-bright: #ffffff;
+    --color-border: #2a2a40;
+    --color-border-active: #4a4a6a;
+    --color-success: #66bb6a;
+    --color-error: #ef5350;
+    --color-warning: #ffa726;
+
+    /* Domain colors */
+    --color-physics: #4fc3f7;
+    --color-music: #ba68c8;
+    --color-math: #66bb6a;
+    --color-cs: #ffa726;
+    --color-cogsci: #ef5350;
+
+    /* Spacing */
+    --sp-xs: 0.25rem;
+    --sp-sm: 0.5rem;
+    --sp-md: 1rem;
+    --sp-lg: 1.5rem;
+    --sp-xl: 2rem;
+    --sp-2xl: 3rem;
+
+    /* Typography */
+    --font-body: 'Inter', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+    --fs-xs: clamp(0.7rem, 0.65rem + 0.25vw, 0.8rem);
+    --fs-sm: clamp(0.8rem, 0.75rem + 0.25vw, 0.9rem);
+    --fs-md: clamp(0.9rem, 0.85rem + 0.25vw, 1rem);
+    --fs-lg: clamp(1.1rem, 1rem + 0.5vw, 1.3rem);
+    --fs-xl: clamp(1.3rem, 1.1rem + 1vw, 1.8rem);
+    --fs-2xl: clamp(1.6rem, 1.3rem + 1.5vw, 2.4rem);
+
+    /* Radius */
+    --radius-sm: 0.375rem;
+    --radius-md: 0.625rem;
+    --radius-lg: 1rem;
+    --radius-xl: 1.25rem;
+    --radius-full: 50%;
+
+    /* Transitions */
+    --ease-out: cubic-bezier(0.0, 0.0, 0.2, 1);
+    --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+    --duration-fast: 150ms;
+    --duration-normal: 250ms;
+    --duration-slow: 400ms;
+  }
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  body {
+    font-family: var(--font-body);
+    background: var(--color-bg);
+    color: var(--color-text);
+    line-height: 1.6;
+    min-block-size: 100dvh;
+    overflow: hidden;
+  }
+  ::selection {
+    background: rgba(79, 195, 247, 0.3);
+    color: var(--color-text-bright);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-physics);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms;
+      transition-duration: 0.01ms;
+    }
+  }
+}
+
+@layer layout {
+  .app {
+    display: grid;
+    grid-template-columns: 45fr 55fr;
+    grid-template-rows: auto 1fr;
+    block-size: 100dvh;
+    overflow: hidden;
+  }
+  .app-header {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline: var(--sp-xl);
+    padding-block: var(--sp-md);
+    border-block-end: 1px solid var(--color-border);
+    background: var(--color-bg-elevated);
+  }
+  .panel-left {
+    overflow-y: auto;
+    padding: var(--sp-xl);
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+  }
+  .panel-right {
+    position: relative;
+    overflow: hidden;
+    border-inline-start: 1px solid var(--color-border);
+    background: var(--color-bg);
+  }
+}
+
+@layer components {
+  /* Header */
+  .app-title {
+    font-size: var(--fs-lg);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--color-text-bright);
+  }
+  .app-title span {
+    color: var(--color-physics);
+  }
+  .header-meta {
+    font-size: var(--fs-sm);
+    color: var(--color-text-dim);
+  }
+
+  /* Phase 1: Domain checklist */
+  .phase-intro {
+    max-inline-size: 540px;
+    margin-inline: auto;
+  }
+  .phase-intro h2 {
+    font-size: var(--fs-xl);
+    font-weight: 700;
+    margin-block-end: var(--sp-sm);
+    color: var(--color-text-bright);
+  }
+  .phase-intro p {
+    color: var(--color-text-dim);
+    margin-block-end: var(--sp-xl);
+    font-size: var(--fs-md);
+  }
+
+  .domain-cards {
+    display: grid;
+    gap: var(--sp-md);
+  }
+  .domain-card {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: var(--sp-md);
+    padding: var(--sp-lg);
+    background: var(--color-bg-card);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    transition: border-color var(--duration-normal) var(--ease-out),
+                opacity var(--duration-normal) var(--ease-out);
+  }
+  .domain-card:hover {
+    border-color: var(--color-border-active);
+  }
+  .domain-card[data-skipped="true"] {
+    opacity: 0.35;
+  }
+  .domain-icon {
+    display: grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    border-radius: var(--radius-md);
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: var(--color-bg);
+  }
+  .domain-card-info h3 {
+    font-size: var(--fs-md);
+    font-weight: 600;
+    color: var(--color-text-bright);
+  }
+  .domain-card-info p {
+    font-size: var(--fs-sm);
+    color: var(--color-text-dim);
+    margin: 0;
+  }
+  .skip-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-sm);
+    font-size: var(--fs-sm);
+    color: var(--color-text-dim);
+    padding: var(--sp-sm) var(--sp-md);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    transition: all var(--duration-fast) var(--ease-out);
+    white-space: nowrap;
+  }
+  .skip-toggle:hover {
+    border-color: var(--color-border-active);
+    color: var(--color-text);
+  }
+  .skip-toggle[aria-pressed="true"] {
+    background: rgba(239, 83, 80, 0.15);
+    border-color: var(--color-error);
+    color: var(--color-error);
+  }
+  .skip-check {
+    display: inline-block;
+    inline-size: 18px;
+    block-size: 18px;
+    border: 2px solid currentColor;
+    border-radius: var(--radius-sm);
+    position: relative;
+    flex-shrink: 0;
+  }
+  .skip-toggle[aria-pressed="true"] .skip-check::after {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    background: currentColor;
+    border-radius: 2px;
+  }
+
+  .begin-btn {
+    display: block;
+    inline-size: 100%;
+    margin-block-start: var(--sp-xl);
+    padding: var(--sp-lg);
+    background: linear-gradient(135deg, #4fc3f7, #29b6f6);
+    color: #0a0a14;
+    font-size: var(--fs-lg);
+    font-weight: 700;
+    border-radius: var(--radius-lg);
+    letter-spacing: -0.01em;
+    transition: transform var(--duration-fast) var(--ease-out),
+                box-shadow var(--duration-normal) var(--ease-out);
+  }
+  .begin-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 32px rgba(79, 195, 247, 0.3);
+  }
+  .begin-btn:active {
+    transform: translateY(0);
+  }
+
+  /* Phase 2: Assessment */
+  .question-panel {
+    max-inline-size: 560px;
+    margin-inline: auto;
+  }
+  .question-header {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-md);
+    margin-block-end: var(--sp-lg);
+  }
+  .domain-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-sm);
+    padding: var(--sp-xs) var(--sp-md);
+    border-radius: var(--radius-full);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .question-progress {
+    font-size: var(--fs-sm);
+    color: var(--color-text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+  .tier-badge {
+    margin-inline-start: auto;
+    font-size: var(--fs-xs);
+    padding: var(--sp-xs) var(--sp-sm);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-card);
+    border: 1px solid var(--color-border);
+    color: var(--color-text-dim);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .progress-track {
+    block-size: 4px;
+    background: var(--color-bg-card);
+    border-radius: 2px;
+    margin-block-end: var(--sp-xl);
+    overflow: hidden;
+  }
+  .progress-fill {
+    block-size: 100%;
+    border-radius: 2px;
+    transition: inline-size var(--duration-slow) var(--ease-out);
+  }
+
+  .question-stem {
+    font-size: var(--fs-xl);
+    font-weight: 600;
+    color: var(--color-text-bright);
+    line-height: 1.4;
+    margin-block-end: var(--sp-xl);
+  }
+
+  .answer-options {
+    display: grid;
+    gap: var(--sp-sm);
+    margin-block-end: var(--sp-xl);
+  }
+  .answer-option {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: var(--sp-md);
+    padding: var(--sp-lg);
+    background: var(--color-bg-card);
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius-md);
+    text-align: start;
+    font-size: var(--fs-md);
+    transition: all var(--duration-fast) var(--ease-out);
+    min-block-size: 44px;
+  }
+  .answer-option:hover:not(:disabled) {
+    border-color: var(--color-border-active);
+    background: var(--color-bg-card-hover);
+  }
+  .answer-option[aria-pressed="true"] {
+    border-color: var(--color-physics);
+    background: rgba(79, 195, 247, 0.08);
+  }
+  .answer-option:disabled {
+    cursor: default;
+  }
+  .answer-option.correct {
+    border-color: var(--color-success);
+    background: rgba(102, 187, 106, 0.1);
+  }
+  .answer-option.incorrect {
+    border-color: var(--color-error);
+    background: rgba(239, 83, 80, 0.08);
+    opacity: 0.6;
+  }
+  .answer-option.correct-reveal {
+    border-color: var(--color-success);
+    background: rgba(102, 187, 106, 0.1);
+  }
+  .option-key {
+    display: grid;
+    place-items: center;
+    inline-size: 32px;
+    block-size: 32px;
+    border-radius: var(--radius-sm);
+    background: var(--color-bg);
+    font-size: var(--fs-sm);
+    font-weight: 700;
+    color: var(--color-text-dim);
+    flex-shrink: 0;
+  }
+  .answer-option[aria-pressed="true"] .option-key {
+    background: rgba(79, 195, 247, 0.2);
+    color: var(--color-physics);
+  }
+
+  /* Confidence selector */
+  .confidence-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-md);
+    margin-block-end: var(--sp-lg);
+  }
+  .confidence-label {
+    font-size: var(--fs-sm);
+    color: var(--color-text-dim);
+    font-weight: 500;
+  }
+  .confidence-options {
+    display: flex;
+    gap: var(--sp-xs);
+    background: var(--color-bg-card);
+    padding: 3px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+  }
+  .confidence-btn {
+    padding: var(--sp-sm) var(--sp-md);
+    border-radius: var(--radius-sm);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    color: var(--color-text-dim);
+    transition: all var(--duration-fast) var(--ease-out);
+    white-space: nowrap;
+  }
+  .confidence-btn:hover {
+    color: var(--color-text);
+  }
+  .confidence-btn[aria-pressed="true"] {
+    background: var(--color-bg-elevated);
+    color: var(--color-text-bright);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+  }
+  .confidence-required {
+    font-size: var(--fs-xs);
+    color: var(--color-warning);
+    opacity: 0;
+    transition: opacity var(--duration-fast);
+  }
+  .confidence-required.show {
+    opacity: 1;
+  }
+
+  /* Bottom actions */
+  .question-actions {
+    display: flex;
+    gap: var(--sp-sm);
+    flex-wrap: wrap;
+  }
+  .action-btn {
+    padding: var(--sp-sm) var(--sp-lg);
+    border-radius: var(--radius-md);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    border: 1px solid var(--color-border);
+    color: var(--color-text-dim);
+    transition: all var(--duration-fast) var(--ease-out);
+    min-block-size: 44px;
+  }
+  .action-btn:hover {
+    border-color: var(--color-border-active);
+    color: var(--color-text);
+  }
+  .action-btn.primary {
+    margin-inline-start: auto;
+    background: var(--color-physics);
+    border-color: var(--color-physics);
+    color: var(--color-bg);
+    font-weight: 700;
+  }
+  .action-btn.primary:hover {
+    background: #29b6f6;
+  }
+  .action-btn.primary:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .action-btn .key-hint {
+    display: inline-block;
+    margin-inline-start: var(--sp-xs);
+    font-size: var(--fs-xs);
+    opacity: 0.6;
+    font-family: var(--font-mono);
+  }
+
+  /* Feedback flash */
+  .feedback-flash {
+    position: fixed;
+    inset-block-start: 50%;
+    inset-inline-start: 22.5%;
+    transform: translate(-50%, -50%);
+    padding: var(--sp-md) var(--sp-xl);
+    border-radius: var(--radius-lg);
+    font-size: var(--fs-lg);
+    font-weight: 700;
+    z-index: 100;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--duration-fast);
+  }
+  .feedback-flash.show {
+    opacity: 1;
+  }
+  .feedback-flash.correct {
+    background: rgba(102, 187, 106, 0.15);
+    color: var(--color-success);
+    border: 1px solid rgba(102, 187, 106, 0.3);
+  }
+  .feedback-flash.incorrect {
+    background: rgba(239, 83, 80, 0.15);
+    color: var(--color-error);
+    border: 1px solid rgba(239, 83, 80, 0.3);
+  }
+
+  /* Phase 3: Results */
+  .results-panel {
+    max-inline-size: 580px;
+    margin-inline: auto;
+  }
+  .results-panel h2 {
+    font-size: var(--fs-2xl);
+    font-weight: 700;
+    color: var(--color-text-bright);
+    margin-block-end: var(--sp-sm);
+  }
+  .results-subtitle {
+    color: var(--color-text-dim);
+    margin-block-end: var(--sp-xl);
+    font-size: var(--fs-md);
+  }
+
+  .results-grid {
+    display: grid;
+    gap: var(--sp-md);
+    margin-block-end: var(--sp-xl);
+  }
+  .result-card {
+    padding: var(--sp-lg);
+    background: var(--color-bg-card);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    border-inline-start: 4px solid;
+  }
+  .result-card[data-skipped="true"] {
+    opacity: 0.4;
+  }
+  .result-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-block-end: var(--sp-sm);
+  }
+  .result-domain-name {
+    font-size: var(--fs-md);
+    font-weight: 700;
+    color: var(--color-text-bright);
+  }
+  .result-tier {
+    font-size: var(--fs-xs);
+    padding: var(--sp-xs) var(--sp-sm);
+    border-radius: var(--radius-sm);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .result-score-bar {
+    block-size: 6px;
+    background: var(--color-bg);
+    border-radius: 3px;
+    margin-block-end: var(--sp-sm);
+    overflow: hidden;
+  }
+  .result-score-fill {
+    block-size: 100%;
+    border-radius: 3px;
+    transition: inline-size 1s var(--ease-out);
+  }
+  .result-details {
+    font-size: var(--fs-sm);
+    color: var(--color-text-dim);
+  }
+  .result-topics {
+    margin-block-start: var(--sp-sm);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-xs);
+  }
+  .topic-chip {
+    font-size: var(--fs-xs);
+    padding: 2px var(--sp-sm);
+    border-radius: var(--radius-full);
+    border: 1px solid var(--color-border);
+  }
+  .topic-chip.strong { border-color: var(--color-success); color: var(--color-success); }
+  .topic-chip.weak { border-color: var(--color-error); color: var(--color-error); }
+
+  .close-section {
+    padding: var(--sp-lg);
+    background: var(--color-bg-card);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    margin-block-end: var(--sp-xl);
+  }
+  .close-section h3 {
+    font-size: var(--fs-md);
+    font-weight: 600;
+    color: var(--color-text-bright);
+    margin-block-end: var(--sp-md);
+  }
+  .close-item {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-sm);
+    padding: var(--sp-sm) 0;
+    font-size: var(--fs-sm);
+    color: var(--color-text-dim);
+  }
+  .close-arrow {
+    color: var(--color-warning);
+    font-weight: 700;
+  }
+
+  .restart-btn {
+    display: block;
+    inline-size: 100%;
+    padding: var(--sp-md);
+    background: var(--color-bg-card);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    font-size: var(--fs-md);
+    font-weight: 600;
+    color: var(--color-text);
+    transition: all var(--duration-fast) var(--ease-out);
+  }
+  .restart-btn:hover {
+    border-color: var(--color-physics);
+    color: var(--color-physics);
+  }
+
+  /* Screen reader only */
+  .sr-only {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0,0,0,0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+@layer graph {
+  .graph-container {
+    position: absolute;
+    inset: 0;
+  }
+  .graph-container svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .graph-watermark {
+    position: absolute;
+    inset-block-end: var(--sp-lg);
+    inset-inline-end: var(--sp-lg);
+    font-size: var(--fs-xs);
+    color: var(--color-text-dim);
+    opacity: 0.4;
+    pointer-events: none;
+  }
+  .graph-legend {
+    position: absolute;
+    inset-block-start: var(--sp-md);
+    inset-inline-start: var(--sp-md);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-xs);
+    font-size: var(--fs-xs);
+    pointer-events: none;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-sm);
+    color: var(--color-text-dim);
+  }
+  .legend-dot {
+    inline-size: 10px;
+    block-size: 10px;
+    border-radius: var(--radius-full);
+  }
+}
+
+@layer phases {
+  [data-phase="checklist"] .question-panel,
+  [data-phase="checklist"] .results-panel { display: none; }
+  [data-phase="assessment"] .phase-intro,
+  [data-phase="assessment"] .results-panel { display: none; }
+  [data-phase="results"] .phase-intro,
+  [data-phase="results"] .question-panel { display: none; }
+}
+
+@layer animations {
+  @keyframes fadeSlideIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes nodeBloom {
+    0% { r: 0; opacity: 0; }
+    60% { opacity: 1; }
+    80% { r: attr(data-target-r); }
+    100% { opacity: 1; }
+  }
+  .fade-in {
+    animation: fadeSlideIn var(--duration-slow) var(--ease-out) both;
+  }
+  .stagger-1 { animation-delay: 50ms; }
+  .stagger-2 { animation-delay: 100ms; }
+  .stagger-3 { animation-delay: 150ms; }
+  .stagger-4 { animation-delay: 200ms; }
+}
+
+@layer responsive {
+  @media (max-width: 768px) {
+    .app {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto 1fr 40dvh;
+    }
+    .panel-right {
+      border-inline-start: none;
+      border-block-start: 1px solid var(--color-border);
+    }
+    .feedback-flash {
+      inset-inline-start: 50%;
+    }
+    .question-actions {
+      flex-direction: column;
+    }
+    .action-btn.primary {
+      margin-inline-start: 0;
+    }
+    .action-btn .key-hint {
+      display: none;
+    }
+  }
+  @media (max-width: 480px) {
+    .app {
+      grid-template-rows: auto 1fr 30dvh;
+    }
+    .panel-left {
+      padding: var(--sp-md);
+    }
+    .domain-card {
+      padding: var(--sp-md);
+    }
+  }
+}
+</style>
+</head>
+<body>
+<div class="app" role="application" aria-label="Knowledge Mapper Assessment">
+
+  <header class="app-header">
+    <h1 class="app-title">Knowledge <span>Mapper</span></h1>
+    <p class="header-meta" id="header-status" aria-live="polite">Select domains to assess</p>
+  </header>
+
+  <main class="panel-left" id="panel-left">
+
+    <!-- Phase 1: Domain Checklist -->
+    <section class="phase-intro" aria-label="Domain selection">
+      <h2>Map Your Knowledge</h2>
+      <p>Select which domains you'd like to explore. Skip any you have zero experience with, or leave them all checked for a full assessment.</p>
+      <ul class="domain-cards" id="domain-list" role="list"></ul>
+      <button class="begin-btn" id="begin-btn" type="button">Begin Assessment</button>
+    </section>
+
+    <!-- Phase 2: Assessment -->
+    <section class="question-panel" id="question-panel" aria-label="Assessment question">
+      <header class="question-header">
+        <span class="domain-badge" id="q-domain-badge"></span>
+        <span class="question-progress" id="q-progress"></span>
+        <span class="tier-badge" id="q-tier"></span>
+      </header>
+      <div class="progress-track">
+        <div class="progress-fill" id="q-progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+      </div>
+      <p class="question-stem" id="q-stem"></p>
+      <div class="answer-options" id="q-options" role="group" aria-label="Answer choices"></div>
+      <div class="confidence-row">
+        <span class="confidence-label" id="confidence-label">Confidence:</span>
+        <div class="confidence-options" role="group" aria-label="Confidence level">
+          <button class="confidence-btn" data-confidence="guessing" aria-pressed="false" type="button">Guessing</button>
+          <button class="confidence-btn" data-confidence="think-so" aria-pressed="false" type="button">Think So</button>
+          <button class="confidence-btn" data-confidence="sure" aria-pressed="false" type="button">Sure</button>
+        </div>
+        <span class="confidence-required" id="confidence-warn" role="alert">Required</span>
+      </div>
+      <div class="question-actions">
+        <button class="action-btn" id="btn-idk" type="button">I don't know <span class="key-hint">Space</span></button>
+        <button class="action-btn" id="btn-rephrase" type="button">Rephrase <span class="key-hint">R</span></button>
+        <button class="action-btn" id="btn-simplify" type="button">Simplify <span class="key-hint">S</span></button>
+        <button class="action-btn primary" id="btn-submit" type="button" disabled>Submit <span class="key-hint">Enter</span></button>
+      </div>
+    </section>
+
+    <!-- Phase 3: Results -->
+    <section class="results-panel" id="results-panel" aria-label="Assessment results">
+      <h2>Your Knowledge Map</h2>
+      <p class="results-subtitle" id="results-subtitle"></p>
+      <div class="results-grid" id="results-grid"></div>
+      <section class="close-section" id="close-section" aria-label="Topics you're close to understanding">
+        <h3>You're Close to Understanding</h3>
+        <div id="close-items"></div>
+      </section>
+      <button class="restart-btn" id="restart-btn" type="button">Start Over</button>
+    </section>
+  </main>
+
+  <aside class="panel-right" aria-label="Knowledge graph visualization">
+    <div class="graph-container" id="graph-container">
+      <nav class="graph-legend" id="graph-legend" aria-label="Graph legend"></nav>
+      <p class="graph-watermark">Knowledge Graph</p>
+    </div>
+  </aside>
+
+  <div class="feedback-flash" id="feedback-flash" aria-live="assertive"></div>
+  <div class="sr-only" aria-live="polite" id="sr-announce"></div>
+</div>
+
+<script type="module">
+// ===================================================================
+// DOMAIN & ITEM DATA
+// ===================================================================
+
+const DOMAINS = [
+  { id: 'physics', name: 'Physics', icon: 'Ph', desc: 'Mechanics, waves, thermodynamics, and quantum concepts', color: '#4fc3f7' },
+  { id: 'music', name: 'Music Theory', icon: 'Mu', desc: 'Harmony, rhythm, scales, and composition', color: '#ba68c8' },
+  { id: 'math', name: 'Mathematics', icon: 'Ma', desc: 'Algebra, calculus, geometry, and proof', color: '#66bb6a' },
+  { id: 'cs', name: 'Computer Science', icon: 'Cs', desc: 'Algorithms, data structures, systems, and theory', color: '#ffa726' },
+  { id: 'cogsci', name: 'Cognitive Science', icon: 'Cg', desc: 'Perception, memory, language, and decision-making', color: '#ef5350' },
+];
+
+const STUB_ITEMS = [
+  // Physics
+  { id:'phys_001', domain:'physics', topic:'mechanics', tier:1, gateway:true, stem:'What happens to an object when no net force acts on it?', type:'mc', options:['It accelerates','It stays at rest or moves at constant velocity','It decelerates','It changes direction'], answer:1, rephrase:'If nothing pushes or pulls on a ball floating in space, what does it do?', simplified:'No push, no pull -- does the thing move or stay?', connections:['math.vectors'] },
+  { id:'phys_002', domain:'physics', topic:'mechanics', tier:1, gateway:true, stem:'Which quantity is measured in Newtons?', type:'mc', options:['Energy','Force','Power','Momentum'], answer:1, rephrase:'The Newton is a unit of what physical quantity?', simplified:'What does the unit "Newton" measure?', connections:[] },
+  { id:'phys_003', domain:'physics', topic:'waves', tier:1, gateway:true, stem:'What type of wave requires a medium to travel through?', type:'mc', options:['Electromagnetic wave','Mechanical wave','Gravitational wave','De Broglie wave'], answer:1, rephrase:'Which kind of wave cannot travel through empty space?', simplified:'Sound or light -- which needs air to travel?', connections:['music.acoustics'] },
+  { id:'phys_004', domain:'physics', topic:'thermodynamics', tier:2, gateway:false, stem:'In an isothermal process, which quantity remains constant?', type:'mc', options:['Pressure','Volume','Temperature','Entropy'], answer:2, rephrase:'What stays the same during an isothermal change?', simplified:'Iso-thermal = same what?', connections:['math.calculus'] },
+  { id:'phys_005', domain:'physics', topic:'quantum', tier:3, gateway:false, stem:'The Heisenberg uncertainty principle states that you cannot simultaneously know with precision:', type:'mc', options:['Mass and charge','Position and momentum','Energy and temperature','Spin and color charge'], answer:1, rephrase:'Which two properties of a particle are fundamentally limited in simultaneous measurement?', simplified:'Heisenberg says you can\'t know both ___ and ___ exactly.', connections:['math.linear_algebra','cogsci.perception'] },
+
+  // Music Theory
+  { id:'mus_001', domain:'music', topic:'fundamentals', tier:1, gateway:true, stem:'How many semitones are in an octave?', type:'mc', options:['7','10','12','14'], answer:2, rephrase:'If you play every key (black and white) from one C to the next C, how many steps is that?', simplified:'Count of half-steps in one octave?', connections:[] },
+  { id:'mus_002', domain:'music', topic:'scales', tier:1, gateway:true, stem:'A major scale follows which pattern of whole and half steps?', type:'mc', options:['W-W-H-W-W-W-H','W-H-W-W-H-W-W','W-W-W-H-W-W-H','H-W-W-W-H-W-W'], answer:0, rephrase:'What is the interval pattern that defines any major scale?', simplified:'Major scale = which order of big and small steps?', connections:['math.patterns'] },
+  { id:'mus_003', domain:'music', topic:'rhythm', tier:1, gateway:true, stem:'In 4/4 time, how many beats does a dotted half note get?', type:'mc', options:['2','3','4','6'], answer:1, rephrase:'A half note is 2 beats. A dot adds half its value. Total?', simplified:'Half note (2 beats) + dot (half again) = ?', connections:['math.fractions'] },
+  { id:'mus_004', domain:'music', topic:'harmony', tier:2, gateway:false, stem:'What is the interval between C and G?', type:'mc', options:['Major third','Perfect fourth','Perfect fifth','Major sixth'], answer:2, rephrase:'Count from C up to G. What interval name is that?', simplified:'C-D-E-F-G = how many steps, and what\'s it called?', connections:['physics.waves'] },
+  { id:'mus_005', domain:'music', topic:'composition', tier:3, gateway:false, stem:'In voice leading, which type of motion has both voices moving in the same direction by the same interval?', type:'mc', options:['Parallel motion','Similar motion','Contrary motion','Oblique motion'], answer:0, rephrase:'Both voices go up by a third at the same time. What kind of motion?', simplified:'Same direction, same distance = what type of voice motion?', connections:['cogsci.perception'] },
+
+  // Mathematics
+  { id:'math_001', domain:'math', topic:'algebra', tier:1, gateway:true, stem:'What is the solution to 2x + 6 = 14?', type:'mc', options:['x = 3','x = 4','x = 5','x = 10'], answer:1, rephrase:'Solve for x: two times x, plus six, equals fourteen.', simplified:'2 times what number, plus 6, gives 14?', connections:[] },
+  { id:'math_002', domain:'math', topic:'geometry', tier:1, gateway:true, stem:'The sum of interior angles of a triangle is:', type:'mc', options:['90 degrees','180 degrees','270 degrees','360 degrees'], answer:1, rephrase:'If you add up all three angles inside any triangle, what do you get?', simplified:'All angles in a triangle add up to?', connections:[] },
+  { id:'math_003', domain:'math', topic:'patterns', tier:1, gateway:true, stem:'What is the next number in the Fibonacci sequence: 1, 1, 2, 3, 5, 8, ...?', type:'mc', options:['10','11','13','15'], answer:2, rephrase:'Each Fibonacci number is the sum of the two before it. What comes after 8?', simplified:'5 + 8 = ?', connections:['cs.algorithms'] },
+  { id:'math_004', domain:'math', topic:'calculus', tier:2, gateway:false, stem:'The derivative of x^3 with respect to x is:', type:'mc', options:['x^2','2x^2','3x^2','3x^3'], answer:2, rephrase:'Using the power rule, what is d/dx of x cubed?', simplified:'Bring the 3 down, reduce the power by 1: 3 times x to the what?', connections:['physics.mechanics'] },
+  { id:'math_005', domain:'math', topic:'linear_algebra', tier:3, gateway:false, stem:'What does it mean for two vectors to be orthogonal?', type:'mc', options:['They have the same magnitude','Their dot product is zero','They point in the same direction','Their cross product is zero'], answer:1, rephrase:'How do you mathematically verify that two vectors are perpendicular?', simplified:'Perpendicular vectors: their dot product equals?', connections:['physics.quantum','cs.ml'] },
+
+  // Computer Science
+  { id:'cs_001', domain:'cs', topic:'basics', tier:1, gateway:true, stem:'What does "O(n)" describe in algorithm analysis?', type:'mc', options:['Memory usage is n bytes','Runtime grows linearly with input size','The algorithm runs n times','The code has n lines'], answer:1, rephrase:'When we say an algorithm is O(n), what are we saying about how it scales?', simplified:'O(n) means: double the input, ____ the time?', connections:['math.algebra'] },
+  { id:'cs_002', domain:'cs', topic:'data_structures', tier:1, gateway:true, stem:'Which data structure operates on a Last-In-First-Out (LIFO) principle?', type:'mc', options:['Queue','Stack','Array','Linked List'], answer:1, rephrase:'You add items to a pile and always take from the top. What structure is that?', simplified:'Last in, first out = stack or queue?', connections:[] },
+  { id:'cs_003', domain:'cs', topic:'basics', tier:1, gateway:true, stem:'What is the binary representation of the decimal number 10?', type:'mc', options:['1000','1010','1100','1001'], answer:1, rephrase:'Convert the number 10 from base-10 to base-2.', simplified:'10 in binary: 8+2 = ?', connections:['math.algebra'] },
+  { id:'cs_004', domain:'cs', topic:'algorithms', tier:2, gateway:false, stem:'What is the average time complexity of quicksort?', type:'mc', options:['O(n)','O(n log n)','O(n^2)','O(log n)'], answer:1, rephrase:'On average, how does quicksort\'s runtime scale?', simplified:'Quicksort is usually fast. How fast? O(n ___)?', connections:['math.calculus'] },
+  { id:'cs_005', domain:'cs', topic:'theory', tier:3, gateway:false, stem:'A problem is "NP-complete" if it is:', type:'mc', options:['Unsolvable by any computer','Solvable in polynomial time','In NP and at least as hard as every other NP problem','Only solvable by quantum computers'], answer:2, rephrase:'What two conditions define NP-completeness?', simplified:'NP-complete = in NP + as hard as ___ other NP problem?', connections:['math.logic'] },
+
+  // Cognitive Science
+  { id:'cog_001', domain:'cogsci', topic:'memory', tier:1, gateway:true, stem:'Short-term (working) memory can typically hold about how many items?', type:'mc', options:['3-4','7 plus or minus 2','12-15','Unlimited'], answer:1, rephrase:'Miller\'s famous "magic number" for working memory capacity is?', simplified:'How many things can you hold in mind at once?', connections:[] },
+  { id:'cog_002', domain:'cogsci', topic:'perception', tier:1, gateway:true, stem:'The phenomenon where you notice your name spoken across a noisy room is called:', type:'mc', options:['Cocktail party effect','Stroop effect','McGurk effect','Inattentional blindness'], answer:0, rephrase:'Hearing your own name in background chatter demonstrates which attentional phenomenon?', simplified:'You hear your name in a loud crowd. What\'s this called?', connections:[] },
+  { id:'cog_003', domain:'cogsci', topic:'decision', tier:1, gateway:true, stem:'Confirmation bias is the tendency to:', type:'mc', options:['Confirm others\' beliefs','Seek information that supports existing beliefs','Make overconfident predictions','Remember confirming events more clearly'], answer:1, rephrase:'When people preferentially look for evidence that agrees with what they already think, what bias is that?', simplified:'You believe X, so you only look for proof of X. That\'s ___ bias.', connections:['cs.ml'] },
+  { id:'cog_004', domain:'cogsci', topic:'language', tier:2, gateway:false, stem:'Broca\'s area is primarily associated with:', type:'mc', options:['Language comprehension','Speech production','Visual processing','Motor planning'], answer:1, rephrase:'Damage to Broca\'s area most affects which language function?', simplified:'Broca = understanding speech or producing speech?', connections:[] },
+  { id:'cog_005', domain:'cogsci', topic:'learning', tier:3, gateway:false, stem:'The spacing effect demonstrates that:', type:'mc', options:['Learning is faster in groups','Distributed practice leads to better retention than massed practice','Spacing between test items improves scores','Physical space affects memory formation'], answer:1, rephrase:'Is it better to study in one long session or spread across multiple sessions?', simplified:'Cramming vs. spaced review: which works better for long-term memory?', connections:['cs.algorithms'] },
+];
+
+const DOMAIN_COLOR = {};
+DOMAINS.forEach(d => { DOMAIN_COLOR[d.id] = d.color; });
+
+// ===================================================================
+// APPLICATION STATE
+// ===================================================================
+
+const state = {
+  phase: 'checklist',
+  skippedDomains: new Set(),
+  items: [],
+  // Assessment tracking
+  activeDomains: [],
+  currentDomainIdx: 0,
+  domainState: {},   // { domainId: { tier, qIdx, correct, total, answers: [{itemId,correct,confidence}], stopped } }
+  currentItem: null,
+  selectedAnswer: null,
+  confidence: null,
+  answered: false,   // has the current question been answered (showing feedback)
+  // Graph
+  graphNodes: [],
+  graphLinks: [],
+};
+
+// ===================================================================
+// ITEM LOADING
+// ===================================================================
+
+async function loadItems() {
+  try {
+    const resp = await fetch('items.json');
+    if (!resp.ok) throw new Error('No items.json');
+    const data = await resp.json();
+    if (Array.isArray(data) && data.length > 0) {
+      state.items = data;
+      return;
+    }
+  } catch {
+    // fall through to stub
+  }
+  state.items = STUB_ITEMS;
+}
+
+function getItemsForDomain(domainId, tier) {
+  return state.items.filter(i => i.domain === domainId && i.tier === tier);
+}
+
+// ===================================================================
+// DOM REFERENCES
+// ===================================================================
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
+const app = $('.app');
+
+// ===================================================================
+// PHASE 1: DOMAIN CHECKLIST
+// ===================================================================
+
+function renderChecklist() {
+  const list = $('#domain-list');
+  list.textContent = '';
+  DOMAINS.forEach(d => {
+    const li = document.createElement('li');
+    li.className = 'domain-card';
+    li.dataset.domain = d.id;
+
+    const icon = document.createElement('div');
+    icon.className = 'domain-icon';
+    icon.style.background = d.color;
+    icon.textContent = d.icon;
+
+    const info = document.createElement('div');
+    info.className = 'domain-card-info';
+    const h3 = document.createElement('h3');
+    h3.textContent = d.name;
+    const p = document.createElement('p');
+    p.textContent = d.desc;
+    info.append(h3, p);
+
+    const btn = document.createElement('button');
+    btn.className = 'skip-toggle';
+    btn.type = 'button';
+    btn.setAttribute('aria-pressed', 'false');
+    btn.setAttribute('aria-label', `Skip ${d.name}`);
+    const check = document.createElement('span');
+    check.className = 'skip-check';
+    check.setAttribute('aria-hidden', 'true');
+    btn.append(check);
+    btn.append(document.createTextNode('Skip'));
+
+    btn.addEventListener('click', () => {
+      const pressed = btn.getAttribute('aria-pressed') === 'true';
+      btn.setAttribute('aria-pressed', String(!pressed));
+      li.dataset.skipped = String(!pressed);
+      if (!pressed) {
+        state.skippedDomains.add(d.id);
+      } else {
+        state.skippedDomains.delete(d.id);
+      }
+      updateGraph();
+    });
+
+    li.append(icon, info, btn);
+    list.append(li);
+  });
+}
+
+$('#begin-btn').addEventListener('click', () => {
+  state.activeDomains = DOMAINS.filter(d => !state.skippedDomains.has(d.id));
+  if (state.activeDomains.length === 0) {
+    announce('Please leave at least one domain unchecked to begin.');
+    return;
+  }
+  // Init domain states
+  state.activeDomains.forEach(d => {
+    state.domainState[d.id] = { tier: 1, qIdx: 0, correct: 0, total: 0, answers: [], stopped: false };
+  });
+  state.currentDomainIdx = 0;
+  setPhase('assessment');
+  presentNextQuestion();
+});
+
+// ===================================================================
+// PHASE 2: ASSESSMENT
+// ===================================================================
+
+function presentNextQuestion() {
+  // Find next active domain that hasn't stopped
+  let attempts = 0;
+  while (attempts < state.activeDomains.length) {
+    const domId = state.activeDomains[state.currentDomainIdx].id;
+    const ds = state.domainState[domId];
+    if (!ds.stopped) {
+      const items = getItemsForDomain(domId, ds.tier);
+      if (ds.qIdx < items.length) {
+        showQuestion(items[ds.qIdx], domId, ds);
+        return;
+      } else {
+        // Tier complete, evaluate
+        advanceTier(domId);
+        if (!ds.stopped && ds.qIdx === 0) {
+          const newItems = getItemsForDomain(domId, ds.tier);
+          if (newItems.length > 0) {
+            showQuestion(newItems[0], domId, ds);
+            return;
+          } else {
+            ds.stopped = true;
+          }
+        }
+      }
+    }
+    state.currentDomainIdx = (state.currentDomainIdx + 1) % state.activeDomains.length;
+    attempts++;
+  }
+  // All domains done
+  setPhase('results');
+  renderResults();
+}
+
+function advanceTier(domId) {
+  const ds = state.domainState[domId];
+  const tierCorrect = ds.correct;
+  const tierTotal = ds.total;
+  const pct = tierTotal > 0 ? tierCorrect / tierTotal : 0;
+
+  if (ds.tier === 1) {
+    // Gateway: need 2+ out of gateway questions answered so far in tier 1
+    const gatewayAnswers = ds.answers.filter(a => {
+      const item = state.items.find(i => i.id === a.itemId);
+      return item && item.gateway;
+    });
+    const gatewayCorrect = gatewayAnswers.filter(a => a.correct).length;
+    if (gatewayCorrect < 2) {
+      ds.stopped = true;
+      return;
+    }
+  } else if (ds.tier === 2) {
+    if (pct < 0.5) {
+      ds.stopped = true;
+      return;
+    }
+  } else if (ds.tier >= 3) {
+    ds.stopped = true;
+    return;
+  }
+
+  // Advance
+  ds.tier++;
+  ds.qIdx = 0;
+  ds.correct = 0;
+  ds.total = 0;
+}
+
+function showQuestion(item, domId, ds) {
+  state.currentItem = item;
+  state.selectedAnswer = null;
+  state.confidence = null;
+  state.answered = false;
+
+  const domain = DOMAINS.find(d => d.id === domId);
+  const badge = $('#q-domain-badge');
+  badge.textContent = '';
+  badge.style.background = `${domain.color}22`;
+  badge.style.color = domain.color;
+  badge.textContent = domain.name;
+
+  const totalForDomain = state.items.filter(i => i.domain === domId).length;
+  const answeredCount = state.domainState[domId].answers.length;
+  $('#q-progress').textContent = `${answeredCount + 1}/${totalForDomain}`;
+  $('#q-tier').textContent = `Tier ${item.tier}`;
+
+  const pct = totalForDomain > 0 ? ((answeredCount) / totalForDomain) * 100 : 0;
+  const bar = $('#q-progress-bar');
+  bar.style.inlineSize = `${pct}%`;
+  bar.style.background = domain.color;
+  bar.setAttribute('aria-valuenow', String(Math.round(pct)));
+
+  $('#q-stem').textContent = item.stem;
+
+  // Options
+  const optContainer = $('#q-options');
+  optContainer.textContent = '';
+  const keys = ['A', 'B', 'C', 'D'];
+  item.options.forEach((opt, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'answer-option fade-in stagger-' + (i + 1);
+    btn.type = 'button';
+    btn.setAttribute('aria-pressed', 'false');
+    btn.dataset.idx = i;
+
+    const keyEl = document.createElement('span');
+    keyEl.className = 'option-key';
+    keyEl.textContent = keys[i];
+
+    const textEl = document.createElement('span');
+    textEl.textContent = opt;
+
+    btn.append(keyEl, textEl);
+    btn.addEventListener('click', () => selectAnswer(i));
+    optContainer.append(btn);
+  });
+
+  // Reset confidence
+  $$('.confidence-btn').forEach(b => b.setAttribute('aria-pressed', 'false'));
+  $('#confidence-warn').classList.remove('show');
+
+  // Reset submit
+  $('#btn-submit').disabled = true;
+
+  // Update header
+  $('#header-status').textContent = `${domain.name} - Tier ${item.tier}`;
+
+  announce(`Question: ${item.stem}`);
+}
+
+function selectAnswer(idx) {
+  if (state.answered) return;
+  state.selectedAnswer = idx;
+  $$('.answer-option').forEach((btn, i) => {
+    btn.setAttribute('aria-pressed', String(i === idx));
+  });
+  updateSubmitState();
+}
+
+function setConfidence(level) {
+  if (state.answered) return;
+  state.confidence = level;
+  $$('.confidence-btn').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.confidence === level));
+  });
+  $('#confidence-warn').classList.remove('show');
+  updateSubmitState();
+}
+
+function updateSubmitState() {
+  $('#btn-submit').disabled = !(state.selectedAnswer !== null && state.confidence !== null);
+}
+
+// Confidence buttons
+$$('.confidence-btn').forEach(b => {
+  b.addEventListener('click', () => setConfidence(b.dataset.confidence));
+});
+
+// Submit
+$('#btn-submit').addEventListener('click', submitAnswer);
+
+function submitAnswer() {
+  if (state.selectedAnswer === null) return;
+  if (state.confidence === null) {
+    $('#confidence-warn').classList.add('show');
+    return;
+  }
+  if (state.answered) return;
+  processAnswer(state.selectedAnswer, state.confidence);
+}
+
+function handleIDK() {
+  if (state.answered) return;
+  state.selectedAnswer = -1;
+  state.confidence = 'idk';
+  processAnswer(-1, 'idk');
+}
+
+$('#btn-idk').addEventListener('click', handleIDK);
+
+$('#btn-rephrase').addEventListener('click', () => {
+  if (state.answered || !state.currentItem?.rephrase) return;
+  $('#q-stem').textContent = state.currentItem.rephrase;
+  announce('Question rephrased.');
+});
+
+$('#btn-simplify').addEventListener('click', () => {
+  if (state.answered || !state.currentItem?.simplified) return;
+  $('#q-stem').textContent = state.currentItem.simplified;
+  announce('Question simplified.');
+});
+
+function processAnswer(answerIdx, confidence) {
+  state.answered = true;
+  const item = state.currentItem;
+  const isCorrect = answerIdx === item.answer;
+  const domId = item.domain;
+  const ds = state.domainState[domId];
+
+  // CBM adjustments
+  let creditMultiplier = 1;
+  if (confidence === 'guessing' && isCorrect) creditMultiplier = 0.5;
+  if (confidence === 'idk') creditMultiplier = 0; // no confidence penalty
+
+  ds.answers.push({
+    itemId: item.id,
+    correct: isCorrect,
+    confidence,
+    credit: isCorrect ? creditMultiplier : 0,
+    overconfident: confidence === 'sure' && !isCorrect,
+    topic: item.topic,
+  });
+  ds.total++;
+  if (isCorrect) ds.correct++;
+
+  // Show feedback on options
+  $$('.answer-option').forEach((btn, i) => {
+    btn.disabled = true;
+    if (i === item.answer) {
+      btn.classList.add(answerIdx === i ? 'correct' : 'correct-reveal');
+    } else if (i === answerIdx && !isCorrect) {
+      btn.classList.add('incorrect');
+    }
+  });
+
+  // Feedback flash
+  showFeedback(isCorrect);
+
+  // Update graph with this answer
+  addTopicToGraph(item, isCorrect, confidence);
+
+  // Move to next after delay
+  setTimeout(() => {
+    ds.qIdx++;
+    state.currentDomainIdx = (state.currentDomainIdx + 1) % state.activeDomains.length;
+    presentNextQuestion();
+  }, 900);
+}
+
+function showFeedback(correct) {
+  const flash = $('#feedback-flash');
+  flash.textContent = correct ? 'Correct' : 'Incorrect';
+  flash.className = 'feedback-flash show ' + (correct ? 'correct' : 'incorrect');
+  setTimeout(() => { flash.classList.remove('show'); }, 700);
+}
+
+// ===================================================================
+// KEYBOARD SUPPORT
+// ===================================================================
+
+document.addEventListener('keydown', (e) => {
+  if (state.phase !== 'assessment' || state.answered) return;
+
+  const key = e.key.toLowerCase();
+  if (key >= '1' && key <= '4') {
+    e.preventDefault();
+    selectAnswer(parseInt(key) - 1);
+  } else if (key === 'g') {
+    e.preventDefault();
+    setConfidence('guessing');
+  } else if (key === 't') {
+    e.preventDefault();
+    setConfidence('think-so');
+  } else if (key === 'u') {
+    e.preventDefault();
+    setConfidence('sure');
+  } else if (key === 'enter') {
+    e.preventDefault();
+    submitAnswer();
+  } else if (key === ' ') {
+    e.preventDefault();
+    handleIDK();
+  } else if (key === 'r') {
+    e.preventDefault();
+    $('#btn-rephrase').click();
+  } else if (key === 's') {
+    e.preventDefault();
+    $('#btn-simplify').click();
+  }
+});
+
+// ===================================================================
+// PHASE 3: RESULTS
+// ===================================================================
+
+function renderResults() {
+  $('#header-status').textContent = 'Assessment Complete';
+
+  const grid = $('#results-grid');
+  grid.textContent = '';
+
+  let totalAnswered = 0;
+  let totalCorrect = 0;
+
+  DOMAINS.forEach(d => {
+    const card = document.createElement('article');
+    card.className = 'result-card';
+    card.style.borderInlineStartColor = d.color;
+
+    if (state.skippedDomains.has(d.id)) {
+      card.dataset.skipped = 'true';
+      const header = document.createElement('div');
+      header.className = 'result-card-header';
+      const name = document.createElement('span');
+      name.className = 'result-domain-name';
+      name.textContent = d.name;
+      const tier = document.createElement('span');
+      tier.className = 'result-tier';
+      tier.style.background = `${d.color}22`;
+      tier.style.color = d.color;
+      tier.textContent = 'Skipped';
+      header.append(name, tier);
+      card.append(header);
+      grid.append(card);
+      return;
+    }
+
+    const ds = state.domainState[d.id];
+    if (!ds) return;
+
+    const allAnswers = ds.answers;
+    const correct = allAnswers.filter(a => a.correct).length;
+    const total = allAnswers.length;
+    totalAnswered += total;
+    totalCorrect += correct;
+    const pct = total > 0 ? Math.round((correct / total) * 100) : 0;
+
+    // Determine tier reached
+    const maxTier = allAnswers.length > 0 ? Math.max(...allAnswers.map(a => {
+      const item = state.items.find(i => i.id === a.itemId);
+      return item ? item.tier : 1;
+    })) : 1;
+    const tierLabels = { 1: 'Novice', 2: 'Intermediate', 3: 'Advanced' };
+
+    const header = document.createElement('div');
+    header.className = 'result-card-header';
+    const name = document.createElement('span');
+    name.className = 'result-domain-name';
+    name.textContent = d.name;
+    const tierBadge = document.createElement('span');
+    tierBadge.className = 'result-tier';
+    tierBadge.style.background = `${d.color}22`;
+    tierBadge.style.color = d.color;
+    tierBadge.textContent = tierLabels[maxTier] || 'Novice';
+
+    header.append(name, tierBadge);
+
+    const scoreBar = document.createElement('div');
+    scoreBar.className = 'result-score-bar';
+    const fill = document.createElement('div');
+    fill.className = 'result-score-fill';
+    fill.style.background = d.color;
+    fill.style.inlineSize = '0%';
+    scoreBar.append(fill);
+    // Animate after append
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => { fill.style.inlineSize = `${pct}%`; });
+    });
+
+    const details = document.createElement('p');
+    details.className = 'result-details';
+    details.textContent = `${correct}/${total} correct (${pct}%) - Reached Tier ${maxTier}`;
+
+    // Overconfidence check
+    const overconfident = allAnswers.filter(a => a.overconfident).length;
+    if (overconfident > 0) {
+      const warn = document.createElement('p');
+      warn.className = 'result-details';
+      warn.style.color = 'var(--color-warning)';
+      warn.textContent = `${overconfident} overconfident answer${overconfident > 1 ? 's' : ''} (said "Sure" but wrong)`;
+      card.append(header, scoreBar, details, warn);
+    } else {
+      card.append(header, scoreBar, details);
+    }
+
+    // Topic chips
+    const topicMap = {};
+    allAnswers.forEach(a => {
+      if (!topicMap[a.topic]) topicMap[a.topic] = { correct: 0, total: 0 };
+      topicMap[a.topic].total++;
+      if (a.correct) topicMap[a.topic].correct++;
+    });
+    const chips = document.createElement('div');
+    chips.className = 'result-topics';
+    for (const [topic, data] of Object.entries(topicMap)) {
+      const chip = document.createElement('span');
+      chip.className = 'topic-chip ' + (data.correct / data.total >= 0.5 ? 'strong' : 'weak');
+      chip.textContent = topic;
+      chips.append(chip);
+    }
+    card.append(chips);
+    grid.append(card);
+  });
+
+  const overallPct = totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : 0;
+  $('#results-subtitle').textContent = `${totalCorrect}/${totalAnswered} correct across ${state.activeDomains.length} domain${state.activeDomains.length > 1 ? 's' : ''} (${overallPct}% overall)`;
+
+  // "Close to understanding" section
+  renderCloseSection();
+}
+
+function renderCloseSection() {
+  const container = $('#close-items');
+  container.textContent = '';
+
+  // Find low-score topics adjacent (via connections) to high-score topics
+  const topicScores = {};
+  for (const d of state.activeDomains) {
+    const ds = state.domainState[d.id];
+    if (!ds) continue;
+    ds.answers.forEach(a => {
+      const key = `${d.id}.${a.topic}`;
+      if (!topicScores[key]) topicScores[key] = { correct: 0, total: 0, domain: d.id, topic: a.topic };
+      topicScores[key].total++;
+      if (a.correct) topicScores[key].correct++;
+    });
+  }
+
+  const highTopics = new Set();
+  const lowTopics = [];
+  for (const [key, data] of Object.entries(topicScores)) {
+    const score = data.total > 0 ? data.correct / data.total : 0;
+    if (score >= 0.6) highTopics.add(key);
+    if (score < 0.5 && data.total > 0) lowTopics.push({ ...data, key, score });
+  }
+
+  // Check connections
+  const closeItems = [];
+  for (const low of lowTopics) {
+    const items = state.items.filter(i => i.domain === low.domain && i.topic === low.topic);
+    for (const item of items) {
+      if (!item.connections) continue;
+      for (const conn of item.connections) {
+        if (highTopics.has(conn)) {
+          closeItems.push({ from: conn, to: low.key, topic: low.topic });
+          break;
+        }
+      }
+    }
+  }
+
+  if (closeItems.length === 0) {
+    $('#close-section').style.display = 'none';
+    return;
+  }
+
+  const seen = new Set();
+  closeItems.forEach(ci => {
+    if (seen.has(ci.to)) return;
+    seen.add(ci.to);
+    const div = document.createElement('div');
+    div.className = 'close-item';
+    const arrow = document.createElement('span');
+    arrow.className = 'close-arrow';
+    arrow.textContent = '\u2192';
+    const text = document.createElement('span');
+    const fromParts = ci.from.split('.');
+    const toParts = ci.to.split('.');
+    text.textContent = `Your ${fromParts[1]} knowledge connects to ${toParts[1]} (${toParts[0]})`;
+    div.append(arrow, text);
+    container.append(div);
+  });
+}
+
+$('#restart-btn').addEventListener('click', () => {
+  // Reset state
+  state.skippedDomains.clear();
+  state.activeDomains = [];
+  state.currentDomainIdx = 0;
+  state.domainState = {};
+  state.currentItem = null;
+  state.selectedAnswer = null;
+  state.confidence = null;
+  state.answered = false;
+  state.graphNodes = [];
+  state.graphLinks = [];
+  setPhase('checklist');
+  renderChecklist();
+  initGraph();
+  $('#header-status').textContent = 'Select domains to assess';
+});
+
+// ===================================================================
+// GRAPH VISUALIZATION (D3)
+// ===================================================================
+
+let simulation, svg, gLinks, gNodes, gLabels, zoom;
+const graphWidth = () => $('#graph-container').clientWidth;
+const graphHeight = () => $('#graph-container').clientHeight;
+
+function initGraph() {
+  const container = d3.select('#graph-container');
+  container.select('svg').remove();
+
+  svg = container.append('svg')
+    .attr('width', '100%')
+    .attr('height', '100%');
+
+  const defs = svg.append('defs');
+  // Glow filter
+  const filter = defs.append('filter').attr('id', 'glow');
+  filter.append('feGaussianBlur').attr('stdDeviation', '3').attr('result', 'coloredBlur');
+  const merge = filter.append('feMerge');
+  merge.append('feMergeNode').attr('in', 'coloredBlur');
+  merge.append('feMergeNode').attr('in', 'SourceGraphic');
+
+  const g = svg.append('g').attr('class', 'graph-root');
+
+  gLinks = g.append('g').attr('class', 'links');
+  gNodes = g.append('g').attr('class', 'nodes');
+  gLabels = g.append('g').attr('class', 'labels');
+
+  zoom = d3.zoom()
+    .scaleExtent([0.3, 3])
+    .on('zoom', (event) => {
+      g.attr('transform', event.transform);
+    });
+  svg.call(zoom);
+
+  // Init domain nodes
+  state.graphNodes = DOMAINS.map(d => ({
+    id: d.id,
+    type: 'domain',
+    label: d.name,
+    color: d.color,
+    radius: 28,
+    opacity: state.skippedDomains.has(d.id) ? 0.2 : 0.8,
+    mastery: 0,
+    x: graphWidth() / 2 + (Math.random() - 0.5) * 200,
+    y: graphHeight() / 2 + (Math.random() - 0.5) * 200,
+  }));
+  state.graphLinks = [];
+
+  simulation = d3.forceSimulation(state.graphNodes)
+    .force('charge', d3.forceManyBody().strength(-120))
+    .force('center', d3.forceCenter(graphWidth() / 2, graphHeight() / 2))
+    .force('collision', d3.forceCollide().radius(d => d.radius + 8))
+    .force('link', d3.forceLink(state.graphLinks).id(d => d.id).distance(100).strength(0.3))
+    .alphaDecay(0.01)
+    .on('tick', ticked);
+
+  updateGraph();
+  renderLegend();
+}
+
+function renderLegend() {
+  const legend = $('#graph-legend');
+  legend.textContent = '';
+  DOMAINS.forEach(d => {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    const dot = document.createElement('span');
+    dot.className = 'legend-dot';
+    dot.style.background = d.color;
+    const label = document.createElement('span');
+    label.textContent = d.name;
+    item.append(dot, label);
+    legend.append(item);
+  });
+}
+
+function addTopicToGraph(item, correct, confidence) {
+  const topicId = `${item.domain}.${item.topic}`;
+  const domain = DOMAINS.find(d => d.id === item.domain);
+
+  let existing = state.graphNodes.find(n => n.id === topicId);
+  if (!existing) {
+    // Find domain node position for initial placement
+    const domainNode = state.graphNodes.find(n => n.id === item.domain);
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 60 + Math.random() * 40;
+
+    existing = {
+      id: topicId,
+      type: 'topic',
+      label: item.topic,
+      domain: item.domain,
+      color: domain.color,
+      radius: 4,
+      opacity: 0.3,
+      mastery: 0,
+      answeredCount: 0,
+      correctCount: 0,
+      x: (domainNode?.x ?? graphWidth() / 2) + Math.cos(angle) * dist,
+      y: (domainNode?.y ?? graphHeight() / 2) + Math.sin(angle) * dist,
+    };
+    state.graphNodes.push(existing);
+
+    // Link to domain
+    state.graphLinks.push({ source: item.domain, target: topicId, strength: 0.6, type: 'domain' });
+  }
+
+  // Update mastery
+  existing.answeredCount = (existing.answeredCount || 0) + 1;
+  if (correct) existing.correctCount = (existing.correctCount || 0) + 1;
+  existing.mastery = existing.correctCount / existing.answeredCount;
+  existing.radius = 6 + existing.mastery * 14;
+  const confOpacity = confidence === 'sure' ? 1 : confidence === 'think-so' ? 0.7 : 0.4;
+  existing.opacity = 0.3 + existing.mastery * 0.5 * confOpacity;
+
+  // Cross-domain connections
+  if (item.connections) {
+    item.connections.forEach(conn => {
+      const targetNode = state.graphNodes.find(n => n.id === conn);
+      if (targetNode) {
+        const linkExists = state.graphLinks.find(l =>
+          (l.source?.id || l.source) === topicId && (l.target?.id || l.target) === conn ||
+          (l.source?.id || l.source) === conn && (l.target?.id || l.target) === topicId
+        );
+        if (!linkExists) {
+          state.graphLinks.push({ source: topicId, target: conn, strength: 0.2, type: 'cross' });
+        }
+      }
+    });
+  }
+
+  // Update domain node mastery (average of topic masteries)
+  const domainNode = state.graphNodes.find(n => n.id === item.domain);
+  if (domainNode) {
+    const topics = state.graphNodes.filter(n => n.domain === item.domain && n.type === 'topic');
+    if (topics.length > 0) {
+      domainNode.mastery = topics.reduce((sum, t) => sum + (t.mastery || 0), 0) / topics.length;
+      domainNode.opacity = 0.5 + domainNode.mastery * 0.5;
+    }
+  }
+
+  updateGraph();
+  simulation.alpha(0.4).restart();
+}
+
+function updateGraph() {
+  if (!gLinks || !gNodes) return;
+
+  // Links
+  const linkSel = gLinks.selectAll('line')
+    .data(state.graphLinks, d => `${d.source?.id || d.source}-${d.target?.id || d.target}`);
+
+  linkSel.exit().remove();
+
+  linkSel.enter()
+    .append('line')
+    .attr('stroke', d => d.type === 'cross' ? '#ffffff' : '#ffffff')
+    .attr('stroke-opacity', d => d.type === 'cross' ? 0.15 : 0.08)
+    .attr('stroke-width', d => d.type === 'cross' ? 1.5 : 1)
+    .attr('stroke-dasharray', d => d.type === 'cross' ? '4 4' : 'none');
+
+  // Nodes
+  const nodeSel = gNodes.selectAll('circle')
+    .data(state.graphNodes, d => d.id);
+
+  nodeSel.exit().remove();
+
+  const nodeEnter = nodeSel.enter()
+    .append('circle')
+    .attr('r', 0)
+    .attr('fill', d => d.color)
+    .attr('fill-opacity', d => d.type === 'domain' ? d.opacity : d.opacity * 0.8)
+    .attr('stroke', d => d.color)
+    .attr('stroke-width', d => d.type === 'domain' ? 2 : 1)
+    .attr('stroke-opacity', d => d.opacity)
+    .attr('filter', d => d.type === 'domain' ? 'url(#glow)' : 'none')
+    .call(d3.drag()
+      .on('start', dragStart)
+      .on('drag', dragged)
+      .on('end', dragEnd));
+
+  nodeEnter.transition()
+    .duration(500)
+    .ease(d3.easeElasticOut.amplitude(1).period(0.4))
+    .attr('r', d => d.radius);
+
+  // Update existing
+  gNodes.selectAll('circle')
+    .data(state.graphNodes, d => d.id)
+    .transition()
+    .duration(300)
+    .attr('r', d => d.radius)
+    .attr('fill-opacity', d => d.type === 'domain' ? d.opacity : d.opacity * 0.8)
+    .attr('stroke-opacity', d => d.opacity);
+
+  // Labels
+  const labelSel = gLabels.selectAll('text')
+    .data(state.graphNodes, d => d.id);
+
+  labelSel.exit().remove();
+
+  labelSel.enter()
+    .append('text')
+    .attr('text-anchor', 'middle')
+    .attr('dy', d => d.type === 'domain' ? d.radius + 16 : d.radius + 12)
+    .attr('fill', d => d.color)
+    .attr('fill-opacity', d => d.type === 'domain' ? 0.8 : 0.5)
+    .attr('font-size', d => d.type === 'domain' ? '11px' : '9px')
+    .attr('font-weight', d => d.type === 'domain' ? '600' : '400')
+    .attr('font-family', 'var(--font-body)')
+    .text(d => d.label);
+
+  labelSel
+    .attr('dy', d => d.type === 'domain' ? d.radius + 16 : d.radius + 12)
+    .attr('fill-opacity', d => d.type === 'domain' ? 0.8 : Math.max(0.3, d.opacity));
+
+  // Update simulation
+  simulation.nodes(state.graphNodes);
+  simulation.force('link').links(state.graphLinks);
+  simulation.force('collision').radius(d => d.radius + 6);
+}
+
+function ticked() {
+  gLinks.selectAll('line')
+    .attr('x1', d => d.source.x)
+    .attr('y1', d => d.source.y)
+    .attr('x2', d => d.target.x)
+    .attr('y2', d => d.target.y);
+
+  gNodes.selectAll('circle')
+    .attr('cx', d => d.x)
+    .attr('cy', d => d.y);
+
+  gLabels.selectAll('text')
+    .attr('x', d => d.x)
+    .attr('y', d => d.y);
+}
+
+function dragStart(event, d) {
+  if (!event.active) simulation.alphaTarget(0.3).restart();
+  d.fx = d.x;
+  d.fy = d.y;
+}
+
+function dragged(event, d) {
+  d.fx = event.x;
+  d.fy = event.y;
+}
+
+function dragEnd(event, d) {
+  if (!event.active) simulation.alphaTarget(0);
+  d.fx = null;
+  d.fy = null;
+}
+
+// ===================================================================
+// UTILITY
+// ===================================================================
+
+function setPhase(phase) {
+  state.phase = phase;
+  app.dataset.phase = phase;
+}
+
+function announce(text) {
+  const el = $('#sr-announce');
+  el.textContent = '';
+  requestAnimationFrame(() => { el.textContent = text; });
+}
+
+// ===================================================================
+// INIT
+// ===================================================================
+
+async function init() {
+  await loadItems();
+  renderChecklist();
+  initGraph();
+
+  // Handle resize
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (simulation) {
+        simulation.force('center', d3.forceCenter(graphWidth() / 2, graphHeight() / 2));
+        simulation.alpha(0.3).restart();
+      }
+    }, 200);
+  });
+}
+
+init();
+</script>
+</body>
+</html>

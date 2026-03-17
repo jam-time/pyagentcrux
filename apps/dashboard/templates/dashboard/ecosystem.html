@@ -1,0 +1,338 @@
+{% extends "dashboard/base.html" %}
+
+{% block title %}Ecosystem - pyagentcrux{% endblock %}
+
+{% block extra_css %}
+<style>
+.eco-page { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+
+.eco-header { margin-bottom: 2rem; }
+
+.eco-title {
+    font-size: 1.8rem;
+    font-weight: 300;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    background: linear-gradient(135deg, var(--cyan), var(--amber));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 0.25rem;
+}
+
+.eco-subtitle {
+    font-size: 0.8rem;
+    color: var(--text-dim);
+}
+
+.eco-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 1.5rem;
+}
+
+.eco-card {
+    background: var(--bg-card);
+    backdrop-filter: blur(20px) saturate(1.2);
+    -webkit-backdrop-filter: blur(20px) saturate(1.2);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.eco-card:hover {
+    border-color: var(--border-glow);
+    background: var(--bg-card-hover);
+}
+
+.eco-card-header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.eco-card-icon {
+    font-size: 1.5rem;
+    opacity: 0.6;
+}
+
+.eco-card-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-primary);
+}
+
+.eco-card-status {
+    margin-left: auto;
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 0.2rem 0.5rem;
+    border-radius: var(--radius-sm);
+}
+
+.eco-card-status--ok {
+    color: var(--green);
+    background: var(--green-dim);
+}
+
+.eco-card-status--warn {
+    color: var(--amber);
+    background: var(--amber-dim);
+}
+
+.eco-card-status--err {
+    color: var(--red);
+    background: var(--red-dim);
+}
+
+.eco-card-status--off {
+    color: var(--text-dim);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.eco-stat-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--border-glass);
+}
+
+.eco-stat-row:last-child { border-bottom: none; }
+
+.eco-stat-label {
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.eco-stat-value {
+    font-size: 0.8rem;
+    font-family: var(--font-mono);
+    color: var(--text-primary);
+}
+
+.eco-loading {
+    color: var(--text-dim);
+    font-size: 0.75rem;
+    font-style: italic;
+    padding: 0.5rem 0;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="eco-page">
+    <header class="eco-header">
+        <h1 class="eco-title">Ecosystem</h1>
+        <p class="eco-subtitle">Service health and status overview</p>
+    </header>
+
+    <div class="eco-grid">
+        <!-- Pulse Daemon -->
+        <section class="eco-card" id="pulse">
+            <div class="eco-card-header">
+                <span class="eco-card-icon">&#9889;</span>
+                <span class="eco-card-title">Pulse Daemon</span>
+                <span class="eco-card-status eco-card-status--off" id="pulseStatus">Checking</span>
+            </div>
+            <div id="pulseDetails">
+                <p class="eco-loading">Loading...</p>
+            </div>
+        </section>
+
+        <!-- Brain Engine -->
+        <section class="eco-card" id="brain">
+            <div class="eco-card-header">
+                <span class="eco-card-icon">&#129504;</span>
+                <span class="eco-card-title">Brain Engine</span>
+                <span class="eco-card-status eco-card-status--off" id="brainStatus">Checking</span>
+            </div>
+            <div id="brainDetails">
+                <p class="eco-loading">Loading...</p>
+            </div>
+        </section>
+
+        <!-- SMS Gateway -->
+        <section class="eco-card" id="sms">
+            <div class="eco-card-header">
+                <span class="eco-card-icon">&#128172;</span>
+                <span class="eco-card-title">SMS Gateway</span>
+                <span class="eco-card-status eco-card-status--off" id="smsStatus">Checking</span>
+            </div>
+            <div id="smsDetails">
+                <p class="eco-loading">Loading...</p>
+            </div>
+        </section>
+
+        <!-- KB Server -->
+        <section class="eco-card" id="kb">
+            <div class="eco-card-header">
+                <span class="eco-card-icon">&#128218;</span>
+                <span class="eco-card-title">KB Server</span>
+                <span class="eco-card-status eco-card-status--off" id="kbStatus">Port 5765</span>
+            </div>
+            <div>
+                <div class="eco-stat-row">
+                    <span class="eco-stat-label">Type</span>
+                    <span class="eco-stat-value">ChromaDB + MCP</span>
+                </div>
+                <div class="eco-stat-row">
+                    <span class="eco-stat-label">Tools</span>
+                    <span class="eco-stat-value">13 endpoints</span>
+                </div>
+                <div class="eco-stat-row">
+                    <span class="eco-stat-label">Collections</span>
+                    <span class="eco-stat-value">memories, images, conversations</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Sessions -->
+        <section class="eco-card" id="sessions">
+            <div class="eco-card-header">
+                <span class="eco-card-icon">&#128337;</span>
+                <span class="eco-card-title">Sessions</span>
+                <span class="eco-card-status eco-card-status--off" id="sessionsStatus">Checking</span>
+            </div>
+            <div id="sessionsDetails">
+                <p class="eco-loading">Loading...</p>
+            </div>
+        </section>
+
+        <!-- Escalations -->
+        <section class="eco-card" id="escalations">
+            <div class="eco-card-header">
+                <span class="eco-card-icon">&#9888;</span>
+                <span class="eco-card-title">Escalations</span>
+                <span class="eco-card-status eco-card-status--off" id="escalationsStatus">Checking</span>
+            </div>
+            <div id="escalationsDetails">
+                <p class="eco-loading">Loading...</p>
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    function setStatus(id, label, level) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = label;
+        el.className = 'eco-card-status eco-card-status--' + level;
+    }
+
+    function buildStatRows(container, rows) {
+        var el = document.getElementById(container);
+        if (!el) return;
+        el.textContent = '';
+        rows.forEach(function(row) {
+            var div = document.createElement('div');
+            div.className = 'eco-stat-row';
+            var label = document.createElement('span');
+            label.className = 'eco-stat-label';
+            label.textContent = row[0];
+            var value = document.createElement('span');
+            value.className = 'eco-stat-value';
+            value.textContent = row[1];
+            div.appendChild(label);
+            div.appendChild(value);
+            el.appendChild(div);
+        });
+    }
+
+    /* Pulse */
+    fetch('/api/dashboard/pulse/')
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            setStatus('pulseStatus', d.is_running ? 'Running' : 'Stopped', d.is_running ? 'ok' : 'off');
+            buildStatRows('pulseDetails', [
+                ['Mode', d.mode || 'unknown'],
+                ['PID', d.pid || 'N/A'],
+                ['Sessions', String(d.session_count || 0)],
+                ['Last Start', d.last_session_start ? new Date(d.last_session_start).toLocaleString() : 'never'],
+            ]);
+        })
+        .catch(function() { setStatus('pulseStatus', 'Error', 'err'); });
+
+    /* Brain */
+    fetch('/api/dashboard/brain/')
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            var allOk = d.unhealthy_count === 0 && d.total_regions > 0;
+            var someOk = d.healthy_count > 0;
+            setStatus('brainStatus', d.healthy_count + '/' + d.total_regions + ' healthy', allOk ? 'ok' : someOk ? 'warn' : 'err');
+            var rows = [
+                ['Mode', d.mode || 'unknown'],
+                ['Total Regions', String(d.total_regions)],
+                ['Healthy', String(d.healthy_count)],
+                ['Unhealthy', String(d.unhealthy_count)],
+            ];
+            (d.regions || []).forEach(function(r) {
+                rows.push([r.region, (r.is_healthy ? 'OK' : 'ERR') + ' - ' + r.tick_count + ' ticks']);
+            });
+            buildStatRows('brainDetails', rows);
+        })
+        .catch(function() { setStatus('brainStatus', 'Error', 'err'); });
+
+    /* SMS */
+    fetch('/api/dashboard/sms/')
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            var msgs = d.messages || [];
+            setStatus('smsStatus', msgs.length + ' recent', msgs.length > 0 ? 'ok' : 'off');
+            var rows = [['Total Shown', String(msgs.length)]];
+            msgs.slice(0, 3).forEach(function(m) {
+                var dir = m.direction === 'inbound' ? 'IN' : 'OUT';
+                var preview = (m.text || '').substring(0, 40);
+                rows.push([dir + ' ' + (m.created_at ? new Date(m.created_at).toLocaleTimeString() : ''), preview]);
+            });
+            buildStatRows('smsDetails', rows);
+        })
+        .catch(function() { setStatus('smsStatus', 'Error', 'err'); });
+
+    /* Sessions */
+    fetch('/api/dashboard/sessions/')
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            var sessions = d.sessions || [];
+            setStatus('sessionsStatus', sessions.length + ' recent', sessions.length > 0 ? 'ok' : 'off');
+            var rows = [];
+            sessions.forEach(function(s) {
+                var started = s.started_at ? new Date(s.started_at).toLocaleString() : 'unknown';
+                rows.push([s.session_type || 'session', started + (s.token_count ? ' (' + s.token_count + ' tokens)' : '')]);
+            });
+            if (rows.length === 0) rows.push(['No sessions', 'N/A']);
+            buildStatRows('sessionsDetails', rows);
+        })
+        .catch(function() { setStatus('sessionsStatus', 'Error', 'err'); });
+
+    /* Escalations */
+    fetch('/api/dashboard/escalations/')
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            var esc = d.escalations || [];
+            setStatus('escalationsStatus', esc.length + ' active', esc.length === 0 ? 'ok' : 'warn');
+            var rows = [];
+            if (esc.length === 0) {
+                rows.push(['Status', 'No active escalations']);
+            } else {
+                esc.forEach(function(e) {
+                    rows.push([e.triggered_by, 'Score: ' + (e.score || 0).toFixed(2)]);
+                });
+            }
+            buildStatRows('escalationsDetails', rows);
+        })
+        .catch(function() { setStatus('escalationsStatus', 'Error', 'err'); });
+})();
+</script>
+{% endblock %}
