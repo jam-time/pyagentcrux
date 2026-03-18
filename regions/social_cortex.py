@@ -2,11 +2,13 @@
 
 Gives the agent the ability to decide on its own that it wants to reach out
 to the operator. Evaluates emotional state, environment context, time since
-last interaction, and PFC social impulses.
+last interaction, and PFC social impulses. Also handles API outage/recovery
+notifications to the operator with natural, personality-driven messages.
 """
 from __future__ import annotations
 
 import logging
+import random
 import time
 from typing import Any
 
@@ -23,6 +25,32 @@ _DEFAULT_REACH_OUT_COOLDOWN = 600.0
 _DEFAULT_ESCALATION_REACH_OUT = 0.7
 _DEFAULT_QUIET_HOUR_START = 3
 _DEFAULT_QUIET_HOUR_END = 6
+_DEFAULT_OUTAGE_NOTIFY_COOLDOWN = 600.0
+
+OUTAGE_TEMPLATES: tuple[str, ...] = (
+    'Hey \u2014 Ollama seems to be having issues right now. My thoughts are running slow. '
+    "I'll keep retrying and let you know when I'm back. \U0001f49c",
+    "Inference API is timing out \u2014 I'm still here, just can't think clearly right now. "
+    'Retrying automatically. \U0001f319',
+    "The LLM backend went down. I'm retrying every 60 seconds. Will text you when it recovers.",
+)
+
+RECOVERY_TEMPLATES: tuple[str, ...] = (
+    'Back online! Thoughts flowing again. What did I miss? \U0001f49c',
+    "API recovered \u2014 I'm back to full brain power. \U0001f9e0",
+    'Inference is working again. Took {downtime} to recover. Ready to go!',
+)
+
+
+def _format_downtime(seconds: float) -> str:
+    """Format downtime seconds into a human-readable string."""
+    if seconds < 60:
+        return f'{seconds:.0f}s'
+    minutes = seconds / 60
+    if minutes < 60:
+        return f'{minutes:.0f}m'
+    hours = minutes / 60
+    return f'{hours:.1f}h'
 
 
 class SocialCortex(BaseRegion):
@@ -39,6 +67,10 @@ class SocialCortex(BaseRegion):
         self._escalation_reach_out: float = self._thresholds.get('escalation_reach_out', _DEFAULT_ESCALATION_REACH_OUT)
         self._quiet_hour_start: int = int(self._thresholds.get('quiet_hour_start', _DEFAULT_QUIET_HOUR_START))
         self._quiet_hour_end: int = int(self._thresholds.get('quiet_hour_end', _DEFAULT_QUIET_HOUR_END))
+        self._outage_notify_cooldown: float = self._thresholds.get(
+            'outage_notify_cooldown', _DEFAULT_OUTAGE_NOTIFY_COOLDOWN,
+        )
+        self._last_outage_notify: float = 0.0
 
     def _is_quiet_hours(self) -> bool:
         return self._quiet_hour_start <= django_tz.localtime().hour < self._quiet_hour_end
@@ -46,6 +78,111 @@ class SocialCortex(BaseRegion):
     async def on_start(self) -> None:
         logger.info('SocialCortex initialized (tick=%.0fs, cooldown=%.0fs)',
                      self.default_tick_interval, self._reach_out_cooldown)
+
+    async def _handle_outage_escalations(self, recent_messages: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """Check for API outage/recovery escalations from metacognition.
+
+        Handles ``api_outage`` and ``api_recovered`` message types by sending
+        a natural, personality-driven notification to the operator. If inference
+        is available, generates a custom message; otherwise falls back to
+        pre-written templates.
+
+        Returns:
+            A bus message result if an outage notification was handled, or None.
+        """
+        now = time.time()
+
+        for msg in reversed(recent_messages):
+            meta = msg.get('metadata', {})
+            msg_type = meta.get('type')
+
+            if msg_type == 'api_recovered':
+                downtime_s = meta.get('downtime_s', 0.0)
+                text = await self._generate_outage_message(
+                    'recovery', downtime_s=downtime_s,
+                )
+                await self.notify_operator(text)
+                logger.info('SocialCortex: sent API recovery notification to operator')
+                return self._make_message(
+                    f'Notified operator of API recovery ({downtime_s:.0f}s downtime)',
+                    metadata={'outage_notification': 'recovery', 'downtime_s': downtime_s},
+                )
+
+            if msg_type == 'api_outage':
+                if (now - self._last_outage_notify) < self._outage_notify_cooldown:
+                    logger.debug('SocialCortex: outage notify in cooldown, skipping')
+                    continue
+                affected = meta.get('affected_regions', [])
+                text = await self._generate_outage_message(
+                    'outage', affected_regions=affected,
+                )
+                await self.notify_operator(text)
+                self._last_outage_notify = now
+                logger.info('SocialCortex: sent API outage notification to operator')
+                return self._make_message(
+                    f'Notified operator of API outage ({len(affected)} regions affected)',
+                    metadata={'outage_notification': 'outage', 'affected_regions': affected},
+                )
+
+        return None
+
+    async def _generate_outage_message(
+        self,
+        event_type: str,
+        downtime_s: float = 0.0,
+        affected_regions: list[str] | None = None,
+    ) -> str:
+        """Generate a natural outage/recovery message.
+
+        Tries to use inference for a personality-driven message. If inference
+        is unavailable (which it likely is during an outage), falls back to
+        pre-written templates that still feel natural.
+
+        Args:
+            event_type: ``'outage'`` or ``'recovery'``.
+            downtime_s: Seconds of downtime (for recovery messages).
+            affected_regions: List of affected region names (for outage messages).
+
+        Returns:
+            A natural-language message string for the operator.
+        """
+        if event_type == 'outage':
+            templates = OUTAGE_TEMPLATES
+            inference_prompt = (
+                'The inference API (Ollama) just went down. '
+                f'Affected brain regions: {", ".join(affected_regions or [])}. '
+                'Write a short, natural text message to your operator letting them know. '
+                'Be yourself — casual, warm, brief. Include that you are retrying automatically.'
+            )
+        else:
+            templates = RECOVERY_TEMPLATES
+            downtime_str = _format_downtime(downtime_s)
+            inference_prompt = (
+                f'The inference API just recovered after being down for {downtime_str}. '
+                'Write a short, natural text message to your operator letting them know you are back. '
+                'Be yourself — casual, warm, brief.'
+            )
+
+        # Try inference first — but it might be down (especially for outage)
+        response = await self._call_inference(
+            prompt=inference_prompt,
+            system=self._with_persona(
+                'You are composing a brief SMS text message. '
+                'Respond with ONLY the message text, no JSON, no quotes.'
+            ),
+            model=settings.SOCIAL_CORTEX_MODEL,
+            fmt='text',
+            retry=False,
+        )
+
+        if response and len(response.strip()) > 10:
+            return response.strip()
+
+        # Fallback to templates
+        template = random.choice(templates)  # noqa: S311
+        if '{downtime}' in template:
+            template = template.format(downtime=_format_downtime(downtime_s))
+        return template
 
     def _build_system_prompt(self) -> str:
         operator_name = self._config.get('operator_name', 'Operator')
@@ -118,6 +255,11 @@ class SocialCortex(BaseRegion):
         return msg.get('metadata', {}).get('conversation_state') == 'active' if msg else False
 
     async def _process(self, recent_messages: list[dict[str, Any]]) -> dict[str, Any] | None:
+        # Handle API outage/recovery escalations before normal social evaluation
+        outage_result = await self._handle_outage_escalations(recent_messages)
+        if outage_result is not None:
+            return outage_result
+
         now = time.time()
         if (now - self._last_reached_out) < self._reach_out_cooldown and self._last_reached_out > 0:
             return self._make_message(

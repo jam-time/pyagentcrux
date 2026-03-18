@@ -8,7 +8,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from regions.social_cortex import SocialCortex, _DEFAULT_ESCALATION_REACH_OUT
+from regions.social_cortex import (
+    _DEFAULT_ESCALATION_REACH_OUT,
+    OUTAGE_TEMPLATES,
+    RECOVERY_TEMPLATES,
+    SocialCortex,
+    _format_downtime,
+)
 
 
 def _make_social_cortex(
@@ -560,3 +566,178 @@ class TestSocialCortexReviewCandidate:
 
         result = await region._review_candidate('Some message', 'TestAgent')
         assert result is False
+
+
+@pytest.mark.django_db
+class TestSocialCortexOutageHandling:
+    """Tests for API outage and recovery notification handling."""
+
+    async def test_outage_escalation_sends_notification(self, agent_config, mock_bus, mock_inference):
+        """api_outage escalation should send operator notification and return result."""
+        region = _make_social_cortex(agent_config, mock_bus, mock_inference)
+        mock_bus.is_fresh = MagicMock(return_value=True)
+
+        # Inference is down, so _call_inference returns None
+        mock_inference.generate.side_effect = Exception('connection refused')
+
+        messages = [{
+            'region': 'metacognition',
+            'content': 'inference_api_down',
+            'timestamp': time.time(),
+            'escalation_score': 0.8,
+            'metadata': {
+                'type': 'api_outage',
+                'affected_regions': ['amygdala', 'prefrontal_cortex', 'sensory'],
+                'message_hint': 'Tell the operator the inference API is down',
+            },
+        }]
+
+        with patch.object(region, 'notify_operator', new_callable=AsyncMock) as mock_notify:
+            result = await region._handle_outage_escalations(messages)
+
+        assert result is not None
+        assert result['metadata']['outage_notification'] == 'outage'
+        mock_notify.assert_called_once()
+        # Should use a template since inference is down
+        text = mock_notify.call_args[0][0]
+        assert len(text) > 10  # Non-trivial message
+
+    async def test_recovery_escalation_sends_notification(self, agent_config, mock_bus, mock_inference):
+        """api_recovered escalation should send operator notification."""
+        region = _make_social_cortex(agent_config, mock_bus, mock_inference)
+        mock_bus.is_fresh = MagicMock(return_value=True)
+
+        # Inference is back, returns a natural message
+        mock_inference.generate.return_value = "Hey, I'm back online! Brain is working again."
+
+        messages = [{
+            'region': 'metacognition',
+            'content': 'inference_api_recovered',
+            'timestamp': time.time(),
+            'escalation_score': 0.8,
+            'metadata': {
+                'type': 'api_recovered',
+                'downtime_s': 120.0,
+                'recovered_regions': ['amygdala', 'prefrontal_cortex'],
+                'message_hint': 'Tell the operator you are back online',
+            },
+        }]
+
+        with patch.object(region, 'notify_operator', new_callable=AsyncMock) as mock_notify:
+            result = await region._handle_outage_escalations(messages)
+
+        assert result is not None
+        assert result['metadata']['outage_notification'] == 'recovery'
+        assert result['metadata']['downtime_s'] == 120.0
+        mock_notify.assert_called_once()
+
+    async def test_outage_cooldown_prevents_spam(self, agent_config, mock_bus, mock_inference):
+        """Multiple outage escalations within cooldown should not spam operator."""
+        region = _make_social_cortex(agent_config, mock_bus, mock_inference, thresholds={
+            'outage_notify_cooldown': 600.0,
+        })
+        mock_bus.is_fresh = MagicMock(return_value=True)
+        mock_inference.generate.side_effect = Exception('down')
+
+        messages = [{
+            'region': 'metacognition',
+            'content': 'inference_api_down',
+            'timestamp': time.time(),
+            'escalation_score': 0.8,
+            'metadata': {'type': 'api_outage', 'affected_regions': ['amygdala']},
+        }]
+
+        with patch.object(region, 'notify_operator', new_callable=AsyncMock) as mock_notify:
+            # First call should notify
+            result1 = await region._handle_outage_escalations(messages)
+            assert result1 is not None
+
+            # Second call should be in cooldown
+            result2 = await region._handle_outage_escalations(messages)
+            assert result2 is None  # Skipped due to cooldown
+
+        assert mock_notify.call_count == 1
+
+    async def test_outage_fallback_uses_templates(self, agent_config, mock_bus, mock_inference):
+        """When inference fails, outage message should come from templates."""
+        region = _make_social_cortex(agent_config, mock_bus, mock_inference)
+        mock_inference.generate.side_effect = Exception('API down')
+
+        text = await region._generate_outage_message('outage', affected_regions=['amygdala'])
+
+        assert text in OUTAGE_TEMPLATES
+
+    async def test_recovery_fallback_uses_templates(self, agent_config, mock_bus, mock_inference):
+        """When inference fails, recovery message should come from templates."""
+        region = _make_social_cortex(agent_config, mock_bus, mock_inference)
+        mock_inference.generate.side_effect = Exception('API down')
+
+        text = await region._generate_outage_message('recovery', downtime_s=120.0)
+
+        # Check it matches one of the templates (with downtime substituted)
+        expected = [t.format(downtime='2m') if '{downtime}' in t else t for t in RECOVERY_TEMPLATES]
+        assert text in expected
+
+    async def test_outage_uses_inference_when_available(self, agent_config, mock_bus, mock_inference):
+        """When inference works, outage message should use generated text."""
+        region = _make_social_cortex(agent_config, mock_bus, mock_inference)
+        mock_inference.generate.return_value = 'Hey Jake, my brain API just went sideways. Retrying now!'
+
+        text = await region._generate_outage_message('outage', affected_regions=['amygdala'])
+
+        assert text == 'Hey Jake, my brain API just went sideways. Retrying now!'
+
+    async def test_process_handles_outage_before_social_eval(self, agent_config, mock_bus, mock_inference):
+        """_process should handle outage escalations before normal social evaluation."""
+        region = _make_social_cortex(agent_config, mock_bus, mock_inference)
+        mock_bus.is_fresh = MagicMock(return_value=True)
+        mock_inference.generate.side_effect = Exception('down')
+
+        messages = [{
+            'region': 'metacognition',
+            'content': 'inference_api_down',
+            'timestamp': time.time(),
+            'escalation_score': 0.8,
+            'metadata': {'type': 'api_outage', 'affected_regions': ['amygdala']},
+        }]
+
+        with patch.object(region, 'notify_operator', new_callable=AsyncMock):
+            result = await region._process(messages)
+
+        assert result is not None
+        assert result['metadata'].get('outage_notification') == 'outage'
+
+    async def test_no_outage_messages_proceeds_to_normal(self, agent_config, mock_bus, mock_inference):
+        """Without outage escalations, _process should proceed to normal social logic."""
+        region = _make_social_cortex(agent_config, mock_bus, mock_inference)
+        mock_bus.is_fresh = MagicMock(return_value=True)
+
+        mock_inference.generate.return_value = json.dumps({
+            'reach_out': False, 'message': '', 'reason': '',
+        })
+
+        with patch('regions.social_cortex.get_hours_since_last_session', new_callable=AsyncMock, return_value=2.0):
+            result = await region._process([])
+
+        assert result is not None
+        assert 'outage_notification' not in result.get('metadata', {})
+
+
+class TestFormatDowntime:
+    """Tests for the _format_downtime helper."""
+
+    def test_seconds(self) -> None:
+        """Sub-minute downtime should format as seconds."""
+        assert _format_downtime(45.0) == '45s'
+
+    def test_minutes(self) -> None:
+        """Minutes-range downtime should format as minutes."""
+        assert _format_downtime(120.0) == '2m'
+
+    def test_hours(self) -> None:
+        """Hour-range downtime should format as hours."""
+        assert _format_downtime(7200.0) == '2.0h'
+
+    def test_zero(self) -> None:
+        """Zero downtime should format as 0s."""
+        assert _format_downtime(0.0) == '0s'

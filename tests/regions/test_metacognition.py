@@ -325,7 +325,8 @@ class TestMetacognition:
 
     async def test_check_region_states_stale(self, agent_config, mock_bus, mock_inference):
         """Regions with stale last_tick should be flagged."""
-        from datetime import datetime, timedelta, timezone as dt_tz
+        from datetime import datetime, timedelta
+        from datetime import timezone as dt_tz
 
         from asgiref.sync import sync_to_async
 
@@ -391,8 +392,8 @@ class TestMetacognition:
 
     # ── Inference health: mass failure alert via create_task ──────────
 
-    def test_mass_inference_failure_fires_alert(self, agent_config, mock_bus, mock_inference):
-        """When >50% of model regions are degraded, a mass failure alert should fire."""
+    def test_mass_inference_failure_logs_warning(self, agent_config, mock_bus, mock_inference):
+        """When >50% of model regions are degraded, a warning should be logged."""
         region = _make_metacognition(agent_config, mock_bus, mock_inference, thresholds={
             'inference_failure_threshold': 0.5,
             'alert_cooldown': 0.0,
@@ -404,11 +405,12 @@ class TestMetacognition:
             'b': deque([False, False, False], maxlen=5),
         }
 
-        with patch('regions.metacognition.asyncio.create_task') as mock_create_task, \
-             patch.object(region, 'notify_self', new_callable=AsyncMock):
+        with patch('regions.metacognition.logger') as mock_logger:
             region._check_inference_health([])
 
-        mock_create_task.assert_called_once()
+        # The mass failure should log a warning (no longer fires create_task for notify_self)
+        mock_logger.warning.assert_called_once()
+        assert 'inference alert' in mock_logger.warning.call_args[0][1].lower()
 
     # ── _write_health_state: rate limiting and content ───────────────
 
@@ -505,6 +507,111 @@ class TestMetacognition:
         assert result is not None
         assert result['metadata']['healthy'] is False
         assert result['escalation_score'] == 0.3  # No inference issues -> 0.3
+
+    # ── API-down detection via _check_api_down ──────────────────────
+
+    def test_check_api_down_detects_pattern(self, agent_config, mock_bus, mock_inference):
+        """3+ regions with inference errors within window should trigger API-down escalation."""
+        region = _make_metacognition(agent_config, mock_bus, mock_inference, thresholds={
+            'api_down_window': 60.0,
+            'api_down_threshold': 3,
+            'alert_cooldown': 0.0,
+        })
+        region._startup_grace_until = 0
+        region._model_dependent_regions = {'amygdala', 'prefrontal_cortex', 'social_cortex', 'sensory'}
+
+        now = time.time()
+        err = {'inference_error': True}
+        messages = [
+            {'region': 'amygdala', 'timestamp': now, 'metadata': {**err, 'region': 'amygdala'}},
+            {'region': 'prefrontal_cortex', 'timestamp': now, 'metadata': {**err, 'region': 'prefrontal_cortex'}},
+            {'region': 'social_cortex', 'timestamp': now, 'metadata': {**err, 'region': 'social_cortex'}},
+        ]
+
+        with patch('regions.metacognition.asyncio.create_task') as mock_create_task:
+            region._check_api_down(messages)
+
+        mock_create_task.assert_called_once()
+        assert region._api_down_notified is True
+
+    def test_check_api_down_below_threshold_no_escalation(self, agent_config, mock_bus, mock_inference):
+        """Fewer than threshold regions should not trigger API-down escalation."""
+        region = _make_metacognition(agent_config, mock_bus, mock_inference, thresholds={
+            'api_down_window': 60.0,
+            'api_down_threshold': 3,
+        })
+        region._startup_grace_until = 0
+        region._model_dependent_regions = {'amygdala', 'prefrontal_cortex', 'social_cortex'}
+
+        now = time.time()
+        err = {'inference_error': True}
+        messages = [
+            {'region': 'amygdala', 'timestamp': now, 'metadata': {**err, 'region': 'amygdala'}},
+            {'region': 'prefrontal_cortex', 'timestamp': now, 'metadata': {**err, 'region': 'prefrontal_cortex'}},
+        ]
+
+        with patch('regions.metacognition.asyncio.create_task') as mock_create_task:
+            region._check_api_down(messages)
+
+        mock_create_task.assert_not_called()
+        assert region._api_down_notified is False
+
+    def test_check_api_down_detects_recovery(self, agent_config, mock_bus, mock_inference):
+        """Recovery messages after API-down should publish recovery escalation."""
+        region = _make_metacognition(agent_config, mock_bus, mock_inference, thresholds={
+            'api_down_window': 60.0,
+            'api_down_threshold': 3,
+            'alert_cooldown': 0.0,
+        })
+        region._startup_grace_until = 0
+        region._model_dependent_regions = {'amygdala', 'prefrontal_cortex', 'social_cortex'}
+        region._api_down_notified = True
+        # Pre-populate error timestamps
+        now = time.time()
+        region._inference_error_timestamps = {
+            'amygdala': now - 10,
+            'prefrontal_cortex': now - 10,
+            'social_cortex': now - 10,
+        }
+
+        # Recovery messages from all regions
+        rec = {'inference_recovered': True}
+        messages = [
+            {'region': 'amygdala', 'timestamp': now,
+             'metadata': {**rec, 'region': 'amygdala', 'downtime_s': 30.0}},
+            {'region': 'prefrontal_cortex', 'timestamp': now,
+             'metadata': {**rec, 'region': 'prefrontal_cortex', 'downtime_s': 25.0}},
+            {'region': 'social_cortex', 'timestamp': now,
+             'metadata': {**rec, 'region': 'social_cortex', 'downtime_s': 28.0}},
+        ]
+
+        with patch('regions.metacognition.asyncio.create_task') as mock_create_task:
+            region._check_api_down(messages)
+
+        # Should publish recovery escalation
+        mock_create_task.assert_called_once()
+        assert region._api_down_notified is False
+
+    def test_check_api_down_suppressed_during_grace(self, agent_config, mock_bus, mock_inference):
+        """API-down check should be suppressed during startup grace period."""
+        region = _make_metacognition(agent_config, mock_bus, mock_inference, thresholds={
+            'api_down_threshold': 3,
+        })
+        region._startup_grace_until = time.time() + 600
+        region._model_dependent_regions = {'amygdala', 'prefrontal_cortex', 'social_cortex'}
+
+        now = time.time()
+        err = {'inference_error': True}
+        messages = [
+            {'region': 'amygdala', 'timestamp': now, 'metadata': {**err, 'region': 'amygdala'}},
+            {'region': 'prefrontal_cortex', 'timestamp': now, 'metadata': {**err, 'region': 'prefrontal_cortex'}},
+            {'region': 'social_cortex', 'timestamp': now, 'metadata': {**err, 'region': 'social_cortex'}},
+        ]
+
+        with patch('regions.metacognition.asyncio.create_task') as mock_create_task:
+            region._check_api_down(messages)
+
+        mock_create_task.assert_not_called()
 
     async def test_process_with_inference_issues_escalates_higher(self, agent_config, mock_bus, mock_inference):
         """_process with inference issues should escalate at 0.5."""

@@ -25,6 +25,8 @@ _DEFAULT_ALERT_COOLDOWN = 1800.0
 _DEFAULT_HEALTH_REPORT_INTERVAL = 600.0
 _DEFAULT_INFERENCE_ROLLING_WINDOW = 10
 _DEFAULT_INFERENCE_FAILURE_THRESHOLD = 0.5
+_DEFAULT_API_DOWN_WINDOW = 60.0
+_DEFAULT_API_DOWN_THRESHOLD = 3
 
 
 class Metacognition(BaseRegion):
@@ -56,6 +58,16 @@ class Metacognition(BaseRegion):
         self._inference_failure_threshold: float = self._thresholds.get(
             'inference_failure_threshold', _DEFAULT_INFERENCE_FAILURE_THRESHOLD,
         )
+        self._api_down_window: float = self._thresholds.get(
+            'api_down_window', _DEFAULT_API_DOWN_WINDOW,
+        )
+        self._api_down_threshold: int = int(self._thresholds.get(
+            'api_down_threshold', _DEFAULT_API_DOWN_THRESHOLD,
+        ))
+        # Track per-region inference errors for API-down detection
+        self._inference_error_timestamps: dict[str, float] = {}
+        self._api_down_notified: bool = False
+        self._api_down_cooldown_key: str = 'inference:api_down'
 
     async def on_start(self) -> None:
         region_classes = discover_regions()
@@ -224,7 +236,9 @@ class Metacognition(BaseRegion):
                     f'{region}: inference degraded ({success_rate:.0%} success over last {len(history)} ticks)'
                 )
 
-        # If >50% of model-dependent regions are failing, fire alert
+        # If >50% of model-dependent regions are failing, log warning
+        # (API-down detection now handled by _check_api_down using bus
+        # inference_error messages for faster, more accurate detection)
         threshold = len(self._model_dependent_regions) * self._inference_failure_threshold
         if self._model_dependent_regions and degraded_count > threshold:
             now = time.time()
@@ -235,12 +249,89 @@ class Metacognition(BaseRegion):
                     f'model-dependent regions are failing inference. '
                     f'Ollama may be down or overloaded.'
                 )
-                # Fire-and-forget notify; don't block the tick
-                asyncio.create_task(self.notify_self(alert_msg))
                 self._alert_cooldowns[cooldown_key] = now
                 logger.warning('Metacognition: %s', alert_msg)
 
         return issues
+
+    def _check_api_down(self, recent_messages: list[dict[str, Any]]) -> None:
+        """Detect API-down pattern from inference_error bus messages.
+
+        If 3+ model-dependent regions report inference errors within 60 seconds,
+        escalate to social_cortex for a natural operator notification instead
+        of firing a generic ``notify_self`` alert.
+
+        Also detects recovery via ``inference_recovered`` bus messages and
+        publishes a recovery escalation.
+        """
+        now = time.time()
+
+        if now < self._startup_grace_until:
+            return
+
+        # Scan for inference_error and inference_recovered messages
+        recovered_regions: dict[str, float] = {}
+        for msg in recent_messages:
+            meta = msg.get('metadata', {})
+            region = meta.get('region', msg.get('region', ''))
+
+            if meta.get('inference_error') and region in self._model_dependent_regions:
+                self._inference_error_timestamps[region] = msg.get('timestamp', now)
+
+            if meta.get('inference_recovered') and region in self._model_dependent_regions:
+                recovered_regions[region] = meta.get('downtime_s', 0.0)
+                # Clear error tracking for this region
+                self._inference_error_timestamps.pop(region, None)
+
+        # Check for recovery — if we had notified about API down and regions are recovering
+        if self._api_down_notified and recovered_regions:
+            # If no more errors remain, publish recovery escalation
+            active_errors = {
+                r: ts for r, ts in self._inference_error_timestamps.items()
+                if (now - ts) < self._api_down_window
+            }
+            if len(active_errors) < self._api_down_threshold:
+                max_downtime = max(recovered_regions.values()) if recovered_regions else 0.0
+                asyncio.create_task(self._bus.publish(
+                    region='metacognition',
+                    content='inference_api_recovered',
+                    escalation_score=0.8,
+                    metadata={
+                        'type': 'api_recovered',
+                        'downtime_s': round(max_downtime, 1),
+                        'recovered_regions': list(recovered_regions.keys()),
+                        'message_hint': 'Tell the operator you are back online',
+                    },
+                ))
+                self._api_down_notified = False
+                logger.info('Metacognition: API recovery detected, notifying social_cortex')
+
+        # Check for API-down pattern — 3+ regions with errors within window
+        active_errors = {
+            r: ts for r, ts in self._inference_error_timestamps.items()
+            if (now - ts) < self._api_down_window
+        }
+
+        if len(active_errors) >= self._api_down_threshold:
+            cooldown_elapsed = (now - self._alert_cooldowns.get(self._api_down_cooldown_key, 0))
+            if cooldown_elapsed > self._alert_cooldown and not self._api_down_notified:
+                affected = list(active_errors.keys())
+                asyncio.create_task(self._bus.publish(
+                    region='metacognition',
+                    content='inference_api_down',
+                    escalation_score=0.8,
+                    metadata={
+                        'type': 'api_outage',
+                        'affected_regions': affected,
+                        'message_hint': 'Tell the operator the inference API is down and you are retrying',
+                    },
+                ))
+                self._alert_cooldowns[self._api_down_cooldown_key] = now
+                self._api_down_notified = True
+                logger.warning(
+                    'Metacognition: API-down pattern detected (%d regions affected: %s)',
+                    len(affected), ', '.join(affected),
+                )
 
     async def _write_health_state(
         self,
@@ -288,6 +379,7 @@ class Metacognition(BaseRegion):
         region_issues = await self._check_region_health(recent_messages)
         state_issues = await self._check_region_states()
         inference_issues = self._check_inference_health(recent_messages)
+        self._check_api_down(recent_messages)
         await self._write_health_state(region_issues, state_issues, inference_issues)
 
         all_issues = region_issues + state_issues + inference_issues

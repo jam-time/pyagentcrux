@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 ALLOWED_IMAGE_DIRS = [
     Path(settings.PYAGENTCRUX_AVATAR_DIR),
     Path(settings.PYAGENTCRUX_STATE_DIR).parent,  # agent dir
+    Path(settings.PYAGENTCRUX_STATE_DIR).parent.parent,  # lunaverse dir (contains luna-lora, etc.)
     Path(tempfile.gettempdir()),
 ]
 

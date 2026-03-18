@@ -278,25 +278,39 @@ def perturb_cache(
         for i, tensor in enumerate(states):
             layer_norm = tensor.norm().item()
             if layer_norm < 1e-8 or not torch.isfinite(tensor).all():
+                # Skip NaN/Inf/zero layers — reset them to small random noise
+                if not torch.isfinite(tensor).all():
+                    tensor.zero_().add_(torch.randn_like(tensor) * 0.01)
+                    logger.warning(
+                        'Reset NaN/Inf in %s layer %d to small noise', label, i,
+                    )
                 continue
             noise = torch.randn_like(tensor) * (layer_norm * intensity)
             tensor.add_(noise)
-            # Clamp to prevent norm explosion from accumulated perturbations
+            # Clamp to absolute max norm to prevent accumulation across sessions.
+            # A fresh mamba-130m layer has norm ~20-30. Cap at 100 to allow
+            # meaningful perturbation while preventing runaway growth.
+            absolute_max = 100.0
             new_norm = tensor.norm().item()
-            max_norm = layer_norm * 3.0  # never exceed 3x the original norm
-            if new_norm > max_norm:
-                tensor.mul_(max_norm / new_norm)
-                logger.debug('Clamped %s layer %d: %.2f -> %.2f', label, i, new_norm, max_norm)
+            if new_norm > absolute_max:
+                tensor.mul_(absolute_max / new_norm)
+                logger.info(
+                    'Absolute-clamped %s layer %d: %.2f -> %.2f',
+                    label, i, new_norm, absolute_max,
+                )
             logger.debug(
                 'Perturbed %s layer %d: norm=%.2f, noise_scale=%.4f',
                 label, i, layer_norm, layer_norm * intensity,
             )
 
     post_norm = _compute_state_norm(cache)
-    # Final safety check
-    if not torch.isfinite(torch.tensor(post_norm)):
-        logger.error('NaN/Inf detected in cache after perturbation — restoring would be needed')
-        return {'pre_norm': pre_norm, 'post_norm': float('nan'), 'error': 'nan_detected'}
+    # Final NaN/Inf safety: if any layer went bad, zero and re-noise it
+    for label, states in targets:
+        for i, tensor in enumerate(states):
+            if not torch.isfinite(tensor).all():
+                tensor.zero_().add_(torch.randn_like(tensor) * 0.01)
+                logger.error('Post-perturbation NaN in %s layer %d — reset', label, i)
+    post_norm = _compute_state_norm(cache)
     logger.info(
         'Cache perturbed (intensity=%.3f, target=%s): norm %.2f -> %.2f',
         intensity, target, pre_norm, post_norm,

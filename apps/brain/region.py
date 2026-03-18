@@ -19,6 +19,24 @@ from apps.brain.models import Escalation, RegionState
 logger = logging.getLogger(__name__)
 
 
+def _classify_inference_error(exc: Exception) -> str:
+    """Classify an inference exception into a short error type tag."""
+    exc_type = type(exc).__name__.lower()
+    exc_msg = str(exc).lower()
+
+    if 'timeout' in exc_type or 'timeout' in exc_msg:
+        return 'timeout'
+    if any(tok in exc_type for tok in ('connection', 'connect', 'refused', 'reset')):
+        return 'connection'
+    if any(tok in exc_msg for tok in ('connection', 'connect', 'refused', 'reset')):
+        return 'connection'
+    if any(tok in exc_type for tok in ('http', 'status', 'server')):
+        return 'http'
+    if any(tok in exc_msg for tok in ('http', '500', '502', '503', '504')):
+        return 'http'
+    return 'unknown'
+
+
 class BaseRegion(ABC):
     """Abstract base for a brain region plugin.
 
@@ -278,27 +296,102 @@ class BaseRegion(ABC):
 
     # ── Shared inference helper ────────────────────────────────────
 
+    _INFERENCE_BACKOFF_SCHEDULE: tuple[float, ...] = (5.0, 10.0, 20.0, 40.0, 60.0)
+
     async def _call_inference(
         self,
         prompt: str,
         system: str,
         model: str,
         fmt: str = 'json',
+        retry: bool = False,
     ) -> str | None:
-        """Unified inference call with error handling and logging.
+        """Unified inference call with optional exponential backoff retry.
 
-        Returns the raw response string, or None on failure.
+        When ``retry=True``, retries indefinitely with backoff (5s to 60s cap)
+        and publishes ``inference_error`` / ``inference_recovered`` bus messages
+        so metacognition can detect API-down patterns.
+
+        When ``retry=False`` (default), returns None on first failure.
+        Individual regions opt into retry when they need to block until
+        inference succeeds (e.g., critical-path calls). The region tick
+        loop already provides outer-level retry for routine calls.
+
+        Args:
+            prompt: The user/region prompt text.
+            system: The system prompt.
+            model: Model name to use for inference.
+            fmt: Response format (``'json'`` or ``'text'``).
+            retry: If True, retry indefinitely on failure. If False,
+                   return None on first failure (default).
+
+        Returns:
+            The raw response string, or None on failure (only when retry=False).
         """
-        try:
-            return await self._model.generate(
-                prompt=prompt,
-                system=system,
-                model=model,
-                format=fmt,
-            )
-        except Exception:
-            logger.exception('%s inference failed', self.name)
-            return None
+        attempt = 0
+        failure_start: float | None = None
+
+        while True:
+            try:
+                result = await self._model.generate(
+                    prompt=prompt,
+                    system=system,
+                    model=model,
+                    format=fmt,
+                )
+                # If we recovered from a previous failure, publish recovery
+                if failure_start is not None:
+                    downtime = _time.time() - failure_start
+                    logger.info('%s inference recovered after %.1fs', self.name, downtime)
+                    try:
+                        await self._bus.publish(
+                            region=self.name,
+                            content=f'{self.name} inference recovered',
+                            escalation_score=0.0,
+                            metadata={
+                                'inference_recovered': True,
+                                'region': self.name,
+                                'downtime_s': round(downtime, 1),
+                            },
+                        )
+                    except Exception:
+                        logger.warning('%s could not publish inference recovery event', self.name, exc_info=True)
+                return result
+
+            except Exception as exc:
+                error_type = _classify_inference_error(exc)
+                logger.warning(
+                    '%s inference failed (attempt %d, type=%s): %s',
+                    self.name, attempt + 1, error_type, exc,
+                )
+
+                # Publish inference error to bus for metacognition tracking
+                try:
+                    await self._bus.publish(
+                        region=self.name,
+                        content=f'{self.name} inference error: {error_type}',
+                        escalation_score=0.3,
+                        metadata={
+                            'inference_error': True,
+                            'error_type': error_type,
+                            'region': self.name,
+                            'attempt': attempt + 1,
+                        },
+                    )
+                except Exception:
+                    logger.warning('%s could not publish inference error event', self.name, exc_info=True)
+
+                if not retry:
+                    return None
+
+                if failure_start is None:
+                    failure_start = _time.time()
+
+                backoff_idx = min(attempt, len(self._INFERENCE_BACKOFF_SCHEDULE) - 1)
+                delay = self._INFERENCE_BACKOFF_SCHEDULE[backoff_idx]
+                logger.info('%s retrying inference in %.0fs', self.name, delay)
+                await asyncio.sleep(delay)
+                attempt += 1
 
     async def on_start(self) -> None:  # noqa: B027
         """Hook called before the tick loop starts. Override in subclasses."""

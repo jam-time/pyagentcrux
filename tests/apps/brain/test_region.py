@@ -156,7 +156,8 @@ class TestBaseRegion:
             'metadata': {},
         }
         meta = result.get('metadata') or {}
-        from datetime import datetime, timezone as dt_timezone
+        from datetime import datetime
+        from datetime import timezone as dt_timezone
         meta['last_tick_at'] = datetime.now(dt_timezone.utc).isoformat()
         if 'inference_success' not in meta:
             has_error = meta.get('error') or meta.get('inference_error') or meta.get('parse_error')
@@ -437,8 +438,9 @@ class TestSaveHealth:
     @pytest.mark.django_db(transaction=True)
     async def test_save_health_creates_record(self, mock_bus: MessageBus, agent_config: dict[str, Any]) -> None:
         """_save_health creates a RegionState record if none exists."""
-        from apps.brain.models import RegionState
         from asgiref.sync import sync_to_async
+
+        from apps.brain.models import RegionState
 
         region = ConcreteRegion(model=AsyncMock(), gpu_device='cpu', bus=mock_bus, config=agent_config)
         await region._save_health(healthy=True)
@@ -450,8 +452,9 @@ class TestSaveHealth:
     @pytest.mark.django_db(transaction=True)
     async def test_save_health_updates_existing_record(self, mock_bus: MessageBus, agent_config: dict[str, Any]) -> None:
         """_save_health updates an existing RegionState record."""
-        from apps.brain.models import RegionState
         from asgiref.sync import sync_to_async
+
+        from apps.brain.models import RegionState
 
         region = ConcreteRegion(model=AsyncMock(), gpu_device='cpu', bus=mock_bus, config=agent_config)
         await region._save_health(healthy=True)
@@ -464,8 +467,9 @@ class TestSaveHealth:
     @pytest.mark.django_db(transaction=True)
     async def test_save_health_increments_error_count(self, mock_bus: MessageBus, agent_config: dict[str, Any]) -> None:
         """Consecutive unhealthy saves increment error_count."""
-        from apps.brain.models import RegionState
         from asgiref.sync import sync_to_async
+
+        from apps.brain.models import RegionState
 
         region = ConcreteRegion(model=AsyncMock(), gpu_device='cpu', bus=mock_bus, config=agent_config)
         await region._save_health(healthy=False, error='err1')
@@ -477,8 +481,9 @@ class TestSaveHealth:
     @pytest.mark.django_db(transaction=True)
     async def test_save_health_resets_error_count_on_healthy(self, mock_bus: MessageBus, agent_config: dict[str, Any]) -> None:
         """A healthy save resets error_count to 0."""
-        from apps.brain.models import RegionState
         from asgiref.sync import sync_to_async
+
+        from apps.brain.models import RegionState
 
         region = ConcreteRegion(model=AsyncMock(), gpu_device='cpu', bus=mock_bus, config=agent_config)
         await region._save_health(healthy=False, error='err1')
@@ -525,8 +530,9 @@ class TestPublishEscalation:
     @pytest.mark.django_db(transaction=True)
     async def test_publish_escalation_creates_record(self, mock_bus: MessageBus, agent_config: dict[str, Any]) -> None:
         """publish_escalation creates an Escalation record."""
-        from apps.brain.models import Escalation
         from asgiref.sync import sync_to_async
+
+        from apps.brain.models import Escalation
 
         region = ConcreteRegion(model=AsyncMock(), gpu_device='cpu', bus=mock_bus, config=agent_config)
         await region.publish_escalation(score=0.9, context='high alert', messages=[{'content': 'danger'}])
@@ -540,8 +546,9 @@ class TestPublishEscalation:
     @pytest.mark.django_db(transaction=True)
     async def test_publish_escalation_defaults_messages_to_empty(self, mock_bus: MessageBus, agent_config: dict[str, Any]) -> None:
         """publish_escalation defaults messages to empty list when not provided."""
-        from apps.brain.models import Escalation
         from asgiref.sync import sync_to_async
+
+        from apps.brain.models import Escalation
 
         region = ConcreteRegion(model=AsyncMock(), gpu_device='cpu', bus=mock_bus, config=agent_config)
         await region.publish_escalation(score=0.5, context='mild alert')
@@ -684,12 +691,12 @@ class TestCallInference:
             prompt='test', system='sys', model='test-model', format='json',
         )
 
-    async def test_call_inference_failure_returns_none(self, region: ConcreteRegion) -> None:
-        """_call_inference returns None when model.generate raises."""
+    async def test_call_inference_failure_returns_none_no_retry(self, region: ConcreteRegion) -> None:
+        """_call_inference returns None when model.generate raises and retry=False."""
         region._model.generate.side_effect = RuntimeError('connection refused')
 
         result = await region._call_inference(
-            prompt='test', system='sys', model='test-model',
+            prompt='test', system='sys', model='test-model', retry=False,
         )
 
         assert result is None
@@ -706,3 +713,88 @@ class TestCallInference:
         region._model.generate.assert_awaited_once_with(
             prompt='test', system='sys', model='test-model', format='text',
         )
+
+    async def test_call_inference_retries_then_succeeds(self, region: ConcreteRegion) -> None:
+        """_call_inference retries on failure and returns result on success."""
+        region._model.generate.side_effect = [
+            ConnectionError('refused'),
+            ConnectionError('refused'),
+            '{"result": "recovered"}',
+        ]
+        # Use short backoff schedule for test speed
+        region._INFERENCE_BACKOFF_SCHEDULE = (0.01, 0.01, 0.01)
+
+        published: list[dict[str, Any]] = []
+        original_publish = region._bus.publish
+
+        async def capture_publish(**kwargs: Any) -> None:
+            published.append(kwargs)
+            await original_publish(**kwargs)
+
+        region._bus.publish = capture_publish  # type: ignore[assignment]
+
+        result = await region._call_inference(
+            prompt='test', system='sys', model='test-model', retry=True,
+        )
+
+        assert result == '{"result": "recovered"}'
+        assert region._model.generate.await_count == 3
+
+        # Should have published 2 inference_error messages + 1 recovery
+        error_msgs = [m for m in published if m.get('metadata', {}).get('inference_error')]
+        recovery_msgs = [m for m in published if m.get('metadata', {}).get('inference_recovered')]
+        assert len(error_msgs) == 2
+        assert len(recovery_msgs) == 1
+        assert recovery_msgs[0]['metadata']['region'] == 'test_region'
+        assert recovery_msgs[0]['metadata']['downtime_s'] >= 0
+
+    async def test_call_inference_publishes_error_type(self, region: ConcreteRegion) -> None:
+        """_call_inference publishes error_type metadata even with retry=False."""
+        region._model.generate.side_effect = TimeoutError('request timed out')
+
+        published: list[dict[str, Any]] = []
+        original_publish = region._bus.publish
+
+        async def capture_publish(**kwargs: Any) -> None:
+            published.append(kwargs)
+            await original_publish(**kwargs)
+
+        region._bus.publish = capture_publish  # type: ignore[assignment]
+
+        result = await region._call_inference(
+            prompt='test', system='sys', model='test-model', retry=False,
+        )
+        assert result is None
+
+        error_msgs = [m for m in published if m.get('metadata', {}).get('inference_error')]
+        assert len(error_msgs) == 1
+        assert error_msgs[0]['metadata']['error_type'] == 'timeout'
+        assert error_msgs[0]['metadata']['region'] == 'test_region'
+
+
+class TestClassifyInferenceError:
+    """Tests for the _classify_inference_error helper."""
+
+    def test_timeout_from_type(self) -> None:
+        from apps.brain.region import _classify_inference_error
+        assert _classify_inference_error(TimeoutError('timed out')) == 'timeout'
+
+    def test_timeout_from_message(self) -> None:
+        from apps.brain.region import _classify_inference_error
+        assert _classify_inference_error(RuntimeError('request timeout after 30s')) == 'timeout'
+
+    def test_connection_from_type(self) -> None:
+        from apps.brain.region import _classify_inference_error
+        assert _classify_inference_error(ConnectionError('refused')) == 'connection'
+
+    def test_connection_from_message(self) -> None:
+        from apps.brain.region import _classify_inference_error
+        assert _classify_inference_error(RuntimeError('connection refused')) == 'connection'
+
+    def test_http_from_message(self) -> None:
+        from apps.brain.region import _classify_inference_error
+        assert _classify_inference_error(RuntimeError('HTTP 502 bad gateway')) == 'http'
+
+    def test_unknown_fallback(self) -> None:
+        from apps.brain.region import _classify_inference_error
+        assert _classify_inference_error(ValueError('something weird')) == 'unknown'
