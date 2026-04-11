@@ -16,7 +16,7 @@ dependencies = [
     "sentence-transformers>=3.0",
     "pyyaml>=6.0",
     "aiohttp>=3.13.3",
-    "whitenoise>=6.0",
+    "whitenoise>=6.12.0",
 ]
 
 [project.optional-dependencies]
