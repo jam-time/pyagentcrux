@@ -36,7 +36,7 @@ all = [
     "pyagentcrux[forge]",
     "pyagentcrux[voice]",
 ]
-dev = ["pytest>=8.0", "pytest-django>=4.8", "ruff>=0.8", "mypy>=1.13", "django-stubs>=5.0"]
+dev = ["pytest>=8.0", "pytest-django>=4.8", "ruff>=0.8", "mypy>=1.13", "django-stubs>=6.0.2"]
 
 [project.scripts]
 pyagentcrux = "manage:main"
