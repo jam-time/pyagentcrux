@@ -25,7 +25,7 @@ sms = ["cryptography>=42.0"]
 forge = ["torch", "diffusers", "transformers"]
 voice = ["edge-tts>=6.1"]
 postgres = ["psycopg[binary]>=3.1"]
-redis = ["channels-redis>=4.2", "celery[redis]>=5.4"]
+redis = ["channels-redis>=4.3.0", "celery[redis]>=5.4"]
 scale = [
     "pyagentcrux[postgres]",
     "pyagentcrux[redis]",
