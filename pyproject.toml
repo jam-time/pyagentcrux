@@ -15,12 +15,12 @@ dependencies = [
     "chromadb>=0.5",
     "sentence-transformers>=3.0",
     "pyyaml>=6.0",
-    "aiohttp>=3.13.3",
+    "aiohttp>=3.13.5",
     "whitenoise>=6.0",
 ]
 
 [project.optional-dependencies]
-brain = ["aiohttp>=3.9"]
+brain = ["aiohttp>=3.13.5"]
 sms = ["cryptography>=42.0"]
 forge = ["torch", "diffusers", "transformers"]
 voice = ["edge-tts>=6.1"]
