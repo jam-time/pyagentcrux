@@ -21,7 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 brain = ["aiohttp>=3.9"]
-sms = ["cryptography>=42.0"]
+sms = ["cryptography>=46.0.7"]
 forge = ["torch", "diffusers", "transformers"]
 voice = ["edge-tts>=6.1"]
 postgres = ["psycopg[binary]>=3.1"]
